@@ -1,7 +1,7 @@
 #Simulation parameters
 delta_clock: .1 #Simulation time step (ms) for the loop. 
 seed: 3141774 #Use 0 for a random seed, Control seed: 3141774
-t_steps: 30000 # SIMULATION TIME GLOBAL PARM
+t_steps: 10000 # SIMULATION TIME GLOBAL PARM
 ramp_duration: 10000 # length of ONLINE AND OFFLINE ramp experiments in a simulation 
 
 # Online Ramp parameters for Weight and Drive 
@@ -41,10 +41,10 @@ days_after_onset: 0 #Healthy = 0; P45 = 45; P63 = 63; P112 = 112 Degeneration Pa
 asymmetric_onset: 0
 asym_side: "L" # If yes ^ (1) what side are we asymmetrically degenerating? "R" or "L". If 0 this condition is ignored. 
 
-v0d_commissural_cell_loss: 0 # 0 = V0d remain cell population remain intact. 1 =  cell population degeneration. 
+v0d_commissural_cell_loss: 1 # 0 = V0d remain cell population remain intact. 1 =  cell population degeneration. 
 v0d_commissural_synaptic_loss: 1 # 0 = V0d remain synaptic connections remain intact. 1 =  cell synaptic degeneration. 
 
-v3_commissural_hyperexcitation: 0 # 0 = V3 do not get hyperexcited. 1 = hyperexcitation. 
+v3_commissural_hyperexcitation: 1 # 0 = V3 do not get hyperexcited. 1 = hyperexcitation. 
 
 synaptically_stabilized: 0 #0 = No; 1 = Yes #Test exogenous intervention
 synaptic_compensation: 0 #0 = No; 1 = Yes
@@ -71,7 +71,7 @@ rgs_connected: 1 #Use 0 to remove mutual inhibition between the RG populations
 v1v2b_mn_connected: 1 #Use 0 to remove projections from V1/V2b pops to MNPs
 v2a_mn_intact: 0 #Use 1 to preserve V2a and MN populations at P112
 v2a_intact: 0 #Use 1 to preserve V2a populations at P112
-mn_intact: 1 #Use 1 to preserve MN populations at P112
+mn_intact: 0 #Use 1 to preserve MN populations at P112
 
 # Contralateral Projecting Populations 
 low_locomotion_v0d_right: 1 # connections of v0d - being excited by RG_Flx and inhibiting OPPOSITE RG_FLX 
@@ -80,7 +80,7 @@ low_locomotion_v3_left: 1
 low_locomotion_v3_right: 1
 
 # Flag for rg_ext v3 
-v3_connectivity_rg_ext: 1 # 1=v3 rg_ext connected. 0 = v3 rg_ext NOT connected. 
+v3_connectivity_rg_ext: 0 # 1=v3 rg_ext connected. 0 = v3 rg_ext NOT connected. 
 
 #Data analysis parameters
 calculate_balance: 0
@@ -99,10 +99,10 @@ bifurication_tag: 'Ipsi & contralateral! ' #etc... Drive, Weight _ BL, T, AT
 
 # Plot selection
 isf_output: 1
-membrane_potential_plot: 1
-pca_plot: 1
-phase_ordered_plot: 1
-raster_plot: 1
+membrane_potential_plot: 0
+pca_plot: 0
+phase_ordered_plot: 0
+raster_plot: 0
 overlap_plot: 1
 rate_coded_plot: 1
 spike_distribution_plot: 0
@@ -111,10 +111,13 @@ v0d_degeneration_plot: 1
 
 # Saving CSV Results 
 save_metric_summary_table: 0 # save metric summary table useful for normal sims for metrics duty, freq, bd, ai 
-save_all_pops: 1 #Use 1 to save spike data from all neural populations, use 0 to save only MNP data
+save_all_pops: 0 #Use 1 to save spike data from all neural populations, use 0 to save only MNP data
 save_v0d_pops: 1
 save_rg_v1_pops: 1 
 save_v3_pops: 1
 save_results: 1
 save_as_svg: 1 # for inkscape figure panel editing
-healthy_regime_metrics: 0 # Debugging for healthy metrics of population. This helps determine the regime change parameters. 
+healthy_regime_metrics: 0 # Debugging for healthy metrics of population. This helps determine the regime change parameters.
+
+# Terminal output
+spike_sanity_check: 0 # 1 = print the spike sanity check (spike counts, active/silent neurons, rough rates) for each population. 0 = skip it.

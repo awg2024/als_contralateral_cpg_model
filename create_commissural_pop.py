@@ -43,7 +43,19 @@ class commissural_population:
         self.multimeter = None
         self.noise_generator = None
 
-    def create_commissural_population(self, pop_type, self_connection, firing_behavior, pop_size, input_type):
+    def create_commissural_population(self, pop_type, self_connection, firing_behavior, pop_size, input_type, side=None):
+        """
+        side: "L" or "R" - which hemicord this population belongs to. Needed for V0D and V3
+        so the P112 intrinsic changes are only applied to the degenerating side(s):
+          - asymmetric_onset == 0 (symmetric): both sides
+          - asymmetric_onset == 1 (asymmetric): only side == asym_side
+        """
+        if netparams.asymmetric_onset == 1:
+            if pop_type in ("V0D", "V3") and side not in ("L", "R"):
+                raise ValueError(f"{pop_type} population needs side='L' or 'R' for asymmetric degeneration")
+            side_degenerating = (side == netparams.asym_side)
+        else:
+            side_degenerating = True
         # --- Create common monitors ---
         spike_detector = nest.Create("spike_recorder", pop_size)
         multimeter = nest.Create("multimeter", netparams.mm_params)
@@ -132,9 +144,10 @@ class commissural_population:
 
             if netparams.v0d_commissural_cell_loss == 1 or netparams.v0d_commissural_synaptic_loss == 1: 
                 
-                if netparams.days == 112:
+                if netparams.days == 112 and side_degenerating:
 
                     if pop_type == "V0D":
+                        print(f"[INFO] P112 intrinsic V0d degeneration applied ({firing_behavior}, side {side})")
                         # PRIMARY intervention more V0d intrinsic dysfunction with a late stage of v0d degeneration 
                         
                         # Raise threshold — harder to recruit
@@ -160,9 +173,10 @@ class commissural_population:
 
             if netparams.v3_commissural_hyperexcitation == 1: 
                 
-                if netparams.days == 112:
+                if netparams.days == 112 and side_degenerating:
 
                     if pop_type == "V3":
+                        print(f"[INFO] P112 intrinsic V3 hyperexcitation applied ({firing_behavior}, side {side})")
                         # SECONDARY intervention: V3 essentially healthy
                         # It wins by DEFAULT when V0D gaps, not by being hyperexcitable
                         # Only very mild threshold reduction
@@ -233,7 +247,8 @@ class commissural_population:
         # --- Connect noise and monitors ---
         nest.Connect(noise, neurons, "all_to_all")
         nest.Connect(neurons, spike_detector, "one_to_one")
-        nest.Connect(multimeter, neurons)
+        # Multimeter not connected: recording V_m from every neuron at 1 ms slows the run and uses a lot of memory, and this trace is never read. Uncomment to record.
+        # nest.Connect(multimeter, neurons)
 
         # --- Append to bookkeeping lists ---
         self.spike_detectors.append(spike_detector)

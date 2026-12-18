@@ -55,14 +55,29 @@ def update_neuronal_characteristic(update_charac,neuron_population,leakage_value
 	new_val = nest.GetStatus(neuron_population, keys=neuron_charac)[0]
 	return new_val
 
+_previous_spike_totals = {}   # recorder id -> total spike count at the previous call
+
 def read_recent_spike_data(spike_detector):
-    total_spikes = 0
-    spiketimes = [spike_detector.get('events', 'times')]
-    spike_detection_window = 1 #ms
-    current_time = nest.biological_time
-    for i in range(len(spiketimes)):
-        total_spikes += int(([np.sum((arr[i] >= current_time-spike_detection_window) & (arr[i] <= current_time)) for arr in spiketimes])[0])
-    return total_spikes
+    """
+    Number of spikes recorded by this spike detector since the previous call
+    (i.e. during the last simulation step).
+
+    The old version fetched EVERY spike time recorded since t=0 and then kept the last
+    1 ms, so each call got slower as the simulation went on. Reading the recorder's
+    n_events counter gives the same count without copying the spike arrays.
+    (Small difference: a spike exactly on a step boundary used to be counted in
+    both steps; now it is counted once.)
+
+    NOTE - kept from the old version on purpose: only the FIRST recorder (first neuron
+    of the pool) is counted, because the old indexing (arr[i] with i = 0) did that.
+    To count the whole pool instead, use spike_detector.get('n_events') summed
+    over all recorders; that gives ~N times larger feedback input.
+    """
+    total_now = int(spike_detector[0].get('n_events'))
+    key = spike_detector.tolist()[0]
+    total_before = _previous_spike_totals.get(key, 0)
+    _previous_spike_totals[key] = total_now
+    return total_now - total_before
 
 def read_spike_data(spike_detector):
 	senders = []
@@ -151,13 +166,12 @@ def single_neuron_spikes_binary(neuron_number, population):
     else:
         spike_data = np.array([], dtype=float)
 
-    # ---- bin spikes ----
-    for t in spike_data:
-        if not np.isfinite(t):
-            continue
-        idx = int(t / nn.time_resolution)
-        if 0 <= idx < n_bins:
-            spike_time[idx] = 1
+    # ---- bin spikes (vectorised; same rule as int(t / dt) per spike) ----
+    spike_data = np.asarray(spike_data, dtype=float)
+    spike_data = spike_data[np.isfinite(spike_data)]
+    idx = (spike_data / nn.time_resolution).astype(np.int64)
+    idx = idx[(idx >= 0) & (idx < n_bins)]
+    spike_time[idx] = 1
 
     return spike_time
 
@@ -307,30 +321,13 @@ def rate_code_spikes(neuron_count, output_spiketimes):
             ]
         return smoothed_spike_bins
 
-    # Loop over neurons safely
-    for i in range(neuron_count):
-
-        # If this neuron index does not exist → silent neuron
-        if i >= len(output_spiketimes[0]):
-            continue
-
-        t_spikes = output_spiketimes[0][i]
-
-        # Convert scalar to array if necessary
-        if np.isscalar(t_spikes):
-            t_spikes = np.array([t_spikes])
-        else:
-            t_spikes = np.array(t_spikes)
-
-        # Skip if empty
-        if t_spikes.size == 0:
-            continue
-
-    
-        # Histogram spike times
-        spikes_per_bin, _ = np.histogram(t_spikes, bins)
-
-        spike_bins_current += spikes_per_bin
+    # Histogram all neurons' spikes in one go (same result as one histogram per
+    # neuron added together, but much faster). Neurons beyond neuron_count are ignored,
+    # as before.
+    per_neuron = [np.atleast_1d(np.asarray(t, dtype=float)) for t in list(output_spiketimes[0])[:neuron_count]]
+    if per_neuron:
+        all_spikes = np.concatenate(per_neuron)
+        spike_bins_current += np.histogram(all_spikes, bins)[0]
 
     # Smooth in time
     spike_bins_current = sliding_time_window(
@@ -371,10 +368,27 @@ def smooth(data, sd):
 	return data
 
 def convolve_spiking_activity(population_size,population):
-    
+    """
+    Returns (pop_mean, time_vector, None).
+
+    The old version built a (neurons x time-steps) 0/1 matrix, Gaussian-smoothed every
+    row separately, then averaged the rows. Every step after the 0/1 matrix (smoothing,
+    edge chopping, mean removal, high-pass, decimation) is linear, so averaging first
+    and smoothing once gives the same pop_mean. For a 1000-neuron RG population that
+    is 1 convolution instead of 1000, and no ~800 MB intermediate matrix.
+
+    The third return value used to be the per-neuron smoothed matrix. Nothing in the
+    pipeline used it, so it is now None.
+
+    RESULT CHANGE vs the old version: the old 0/1 matrix was int8, and smooth() writes
+    its output back into a copy of that array, so every smoothed value was truncated
+    to a whole number (a single spike's Gaussian, peak 1.0, became mostly 0). This
+    version does not truncate, so the traces are smoother and somewhat larger. With
+    that truncation removed from the old code, old and new agree to ~1e-15.
+    """
     spike_times = population 
 
-    # unwrapping block 
+    # unwrapping block (unchanged)
     if (
         isinstance(spike_times, list)
         and len(spike_times) == 1
@@ -383,23 +397,20 @@ def convolve_spiking_activity(population_size,population):
     ):
         spike_times = spike_times[0]
 
-    #print("[DEBUG] convolve_spiking_activity:", len(spike_times))
-
     time_steps = int(nn.sim_time/nn.time_resolution) 
-    
-    # calling the single_neuron_spikes_binary - error taking place here, calling the binary times here. 
-    binary_spikes = np.vstack([
-    single_neuron_spikes_binary(i, spike_times)
-    for i in range(population_size)
-    ])
-    
-    # binning spikes for convolving 
-    #binned_spikes = sliding_time_window_matrix(binary_spikes,nn.time_window)
-    binned_spikes = binary_spikes # per becks commit. 
 
-    smoothed_spikes = smooth(binned_spikes, nn.convstd_rate)
+    # Sum of the per-neuron 0/1 spike trains, built exactly as single_neuron_spikes_binary
+    # does (a neuron counts at most once per time bin; out-of-range spikes ignored).
+    summed_spikes = np.zeros(time_steps)
+    for i in range(population_size):
+        binary = single_neuron_spikes_binary(i, spike_times)
+        summed_spikes += binary
 
-    time_vector = np.arange(binned_spikes.shape[1]) * nn.time_resolution
+    # smooth() expects a 2D array, so pass a single row: the population mean
+    mean_spikes = (summed_spikes / population_size)[np.newaxis, :]
+    smoothed_spikes = smooth(mean_spikes, nn.convstd_rate)
+
+    time_vector = np.arange(mean_spikes.shape[1]) * nn.time_resolution
 
     # chop edges amount paramter 
     if nn.chop_edges_amount > 0.0:
@@ -432,9 +443,9 @@ def convolve_spiking_activity(population_size,population):
     smoothed_spikes = smoothed_spikes[:, :-nn.time_window + 1] #truncate array by the width of the time window 
     
     time_vector = time_vector[:smoothed_spikes.shape[1]]
-    pop_mean = smoothed_spikes.mean(axis=0)
+    pop_mean = smoothed_spikes[0]
     
-    return pop_mean, time_vector, smoothed_spikes
+    return pop_mean, time_vector, None
 
 
 def inject_current(neuron_population,current):
@@ -545,7 +556,7 @@ def spike_report(name, senders, spiketimes):
         pass
 
     print("Spiking OK. Moving onto in-depth analysis... ")
-    time.sleep(1)
+    # (removed time.sleep(1): it ran 16 times per simulation, ~16 s per seed)
 
 
 def _safe_float(x):
@@ -880,6 +891,7 @@ def window_peak_rate_metrics(
     Compute simple burst metrics from a rate-coded (convolved) signal y(t):
       - n_peaks
       - peak_rate_hz  (peaks per second)
+      - peak_times / peak_heights (time and value of each accepted peak)
 
     Notes:
     - Uses a very lightweight local-maximum detector (no scipy dependency).
@@ -889,27 +901,29 @@ def window_peak_rate_metrics(
     y = np.asarray(y, dtype=float)
 
     if t_ms.size == 0 or y.size == 0 or t_ms.size != y.size:
-        return {"n_peaks": 0, "peak_rate_hz": 0.0, "peak_times": []}
+        return {"n_peaks": 0, "peak_rate_hz": 0.0, "peak_times": [], "peak_heights": []}
 
     m = (t_ms >= float(t0_ms)) & (t_ms <= float(t1_ms))
     tt = t_ms[m]
     yy = y[m]
 
     if tt.size < 3:
-        return {"n_peaks": 0, "peak_rate_hz": 0.0, "peak_times": []}
+        return {"n_peaks": 0, "peak_rate_hz": 0.0, "peak_times": [], "peak_heights": []}
 
     # local maxima: yy[i-1] < yy[i] >= yy[i+1] and above threshold
     cand = np.where((yy[1:-1] > yy[:-2]) & (yy[1:-1] >= yy[2:]) & (yy[1:-1] >= float(min_peak_height)))[0] + 1
     if cand.size == 0:
-        return {"n_peaks": 0, "peak_rate_hz": 0.0, "peak_times": []}
+        return {"n_peaks": 0, "peak_rate_hz": 0.0, "peak_times": [], "peak_heights": []}
 
     # enforce minimum time distance between peaks (greedy)
     peak_times = []
+    peak_heights = []
     last_t = -np.inf
     for idx in cand:
         ti = float(tt[idx])
         if (ti - last_t) >= float(min_peak_distance_ms):
             peak_times.append(ti)
+            peak_heights.append(float(yy[idx]))
             last_t = ti
 
     dur_s = max(1e-12, (float(t1_ms) - float(t0_ms)) / 1000.0)
@@ -920,6 +934,7 @@ def window_peak_rate_metrics(
         "n_peaks": n_peaks,
         "peak_rate_hz": peak_rate_hz,
         "peak_times": peak_times,
+        "peak_heights": peak_heights,   # value of y at each peak (e.g. Hz)
     }
 
 def collapsed_by_peaks(t_ms, y, t0_ms, t1_ms, min_peak_height=100.0, min_peaks=1, min_peak_distance_ms=200.0):
@@ -1676,9 +1691,9 @@ def debug_synapse_weights(tag, conns, sample_n=10):
 def print_last_conn_stats(conn, key, n_head=8):
     """
     Prints a quick readout for the most recently created SynapseCollection for `key`.
-    Assumes ConnectNetwork stores synapses as: conn.synapses[key] = [SynapseCollection, ...]
+    Uses ConnectNetwork.get_synapses(key), which returns [SynapseCollection, ...].
     """
-    blocks = conn.synapses.get(key, [])
+    blocks = conn.get_synapses(key)
     if not blocks:
         print(f"[CONN-READOUT] {key}: no SynapseCollections recorded")
         return
