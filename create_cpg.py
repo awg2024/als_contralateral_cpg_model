@@ -47,6 +47,11 @@ SEED = sys.argv[1]
 TEST_NAME = sys.argv[2]
 
 
+
+# here we need to make a debugging output for the <SIDE>_output_rg1.csv (which is flexor)
+# and then another for the <SIDE>_output_rg1.csv (which is extensor)
+# can we calculate it through a previous / utilised function so we dont redefine a flequency calculation? 
+
 #Create neuron populations - NEST
 # =====================================
 # LEFT POPULATION 
@@ -118,40 +123,49 @@ R_V0D = commissural.commissural_population()
 
 R_V3_Flx = commissural.commissural_population()
 R_V3_Ext = commissural.commissural_population()
-# =====================================
 
 
-# CONFIGURING LEFT CONNECTIONS CPG. 
-if nn.remove_descending_drive==0:
+
+# ================================ LEFT SIDE CPG CODE ==========================================================
+
+# left connections cpg. 
+if nn.remove_descending_drive==0: # with descending drive 
 
     # V0c_1 = FLx, V0c_2 = Ext 
     L_V0C_1.create_commissural_population(pop_type='V0C',self_connection='none',firing_behavior='tonic',pop_size=nn.v0c_pop_size_L,input_type='descending')
     L_V0C_2.create_commissural_population(pop_type='V0C',self_connection='none',firing_behavior='tonic',pop_size=nn.v0c_pop_size_L,input_type='descending')
-    
+
+    # V1a_1 = Flx, V1a_2 = Ext
     L_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='sensory_feedback')
     L_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='sensory_feedback')
 
-    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='descending_inh_L') 
-    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_L, input_type='descending_inh_L') 
+    # V0d commissural 
+    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='descending_inh_L')
 
-    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L') 
-    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L')
-    
+    # V3 Flx and Ext following Zhang 2022 et al., implementation 
+    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L')
+    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L')
 
-elif nn.remove_descending_drive==1:
 
+
+elif nn.remove_descending_drive==1: # without descending drive 
+
+    # V0c_1 = FLx, V0c_2 = Ext 
     L_V0C_1.create_commissural_population(pop_type='V0C',self_connection='none',firing_behavior='tonic',pop_size=nn.v0c_pop_size_L,input_type='none')
     L_V0C_2.create_commissural_population(pop_type='V0C',self_connection='none',firing_behavior='tonic',pop_size=nn.v0c_pop_size_L,input_type='none')
-    
+
+    # V1a_1 = Flx, V1a_2 = Ext
     L_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='none')
     L_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='none')
 
-    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='none') 
-    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_L, input_type='none') 
+    # V0d commissural 
+    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='none')
 
-    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none') 
-    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none')
-    
+    # V3 Flx and Ext following Zhang 2022 et al., implementation 
+    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none')
+    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none')
+        
+
 
 if nn.slow_syn_bias == 'flx':
     print('Slow synaptic dynamics applied to Flexor side only.')
@@ -179,9 +193,6 @@ else:
 
 
 #Connect rg neurons to V2a excitatory interneuron populations
-# FOR EXC... 
-# 1 - FLX
-# 2 - EXT
 conn.create_connections(L_rg1.rg_exc_bursting, L_exc1.exc_inter_tonic,'custom_rg_v2a_L')
 conn.create_connections(L_rg1.rg_exc_tonic, L_exc1.exc_inter_tonic,'custom_rg_v2a_L')
 
@@ -273,19 +284,39 @@ if nn.rgs_connected == 1:
     conn.create_connections(L_rg2.rg_exc_tonic, L_rg1.rg_exc_bursting,'custom_rg_rg_L')
     conn.create_connections(L_rg2.rg_exc_tonic, L_rg1.rg_exc_tonic,'custom_rg_rg_L')
 
-  
-    # V0D CONTRALATERAL  
-    if nn.low_locomotion_v0d_left == 1: 
-        print("Creating Connections for LEFT V0d - LOW LOCOMOTION...")
+    # v0d commissural 
+    if nn.low_locomotion_v0d_left == 1:
 
-        # ASYMMETRIC V0D LOW LOCOMOTION CONNECTION 
-        conn.create_connections(L_rg1.rg_exc_bursting, L_V0D.v0d_bursting, 'custom_rg_v0d_L') # RG_F → V0d_bursting - custom_rg_v0d generic connection we are applying across all connections  
-        conn.create_connections(L_V0D.v0d_bursting, R_rg1.rg_exc_bursting, 'custom_v0d_rg_inh_L') # V0d_bursting → RG_F CONTRA (inhibitory, correct) - BURSTING 
-        # popfunc.print_last_conn_stats(conn, "custom_v0d_rg_inh_L")
+        conn.create_connections(L_rg1.rg_exc_bursting, L_V0D.v0d_tonic, 'custom_rg_v0d_L')
+        conn.create_connections(L_V0D.v0d_tonic, R_rg1.rg_exc_bursting, 'custom_v0d_rg_inh_L') # inhibit the right flexor RG 
 
-  # ================================ END OF LEFT SIDE CPG CODE ==========================================================
 
-if nn.remove_descending_drive==0:
+    if nn.low_locomotion_v3_left == 1:
+
+        # Flexor-to-flexor pathway
+        if nn.v3_connectivity_rg_flx == 1:
+
+            conn.create_connections(L_rg1.rg_exc_bursting, L_V3_Flx.v3_tonic, 'custom_rg_v3_L')
+            conn.create_connections(L_V3_Flx.v3_tonic, R_rg1.rg_exc_bursting, 'custom_v3_rg_L')
+
+        # Extensor-to-extensor pathway
+        if nn.v3_connectivity_rg_ext == 1:
+
+            conn.create_connections(L_rg2.rg_exc_bursting, L_V3_Ext.v3_tonic, 'custom_rg_v3_L')
+            conn.create_connections(L_V3_Ext.v3_tonic, R_rg2.rg_exc_bursting, 'custom_v3_rg_L')
+
+
+# ================================ END OF LEFT SIDE CPG CODE ==========================================================
+
+
+
+
+
+
+
+# ================================ RIGHT SIDE CPG CODE ==========================================================
+
+if nn.remove_descending_drive==0:  # with descending drive 
     
     R_V0C_1.create_commissural_population(pop_type='V0C',self_connection='none',firing_behavior='tonic',pop_size=nn.v0c_pop_size_R,input_type='descending')
     R_V0C_2.create_commissural_population(pop_type='V0C',self_connection='none',firing_behavior='tonic',pop_size=nn.v0c_pop_size_R,input_type='descending')
@@ -293,14 +324,15 @@ if nn.remove_descending_drive==0:
     R_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='sensory_feedback')
     R_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='sensory_feedback')
 
-    # create contralateral interneuron populations - BURSTING AND TONIC SUBTYPES 
-    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='descending_inh_R') 
-    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_R, input_type='descending_inh_R') 
+    # V0d commissural 
+    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='descending_inh_R')
 
-    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R') 
-    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R') 
+    # V3 commissural following Zhang 2022 et al., 
+    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R')
+    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R')
 
-elif nn.remove_descending_drive==1:
+
+elif nn.remove_descending_drive==1: # without descending drive 
     
     R_V0C_1.create_commissural_population(pop_type='V0C',self_connection='none',firing_behavior='tonic',pop_size=nn.v0c_pop_size_R,input_type='none')
     R_V0C_2.create_commissural_population(pop_type='V0C',self_connection='none',firing_behavior='tonic',pop_size=nn.v0c_pop_size_R,input_type='none')
@@ -308,12 +340,15 @@ elif nn.remove_descending_drive==1:
     R_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='none')
     R_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='none')
 
-       # create contralateral interneuron populations - BURSTING AND TONIC SUBTYPES 
-    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='none') 
-    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_R, input_type='none') 
+    # V0d commissural 
+    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='none')
 
-    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none') 
-    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none') 
+    # V3 commissural following Zhang 2022 et al., 
+    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none')
+    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none')
+
+
+
 
 if nn.slow_syn_bias == 'flx':
     print('Slow synaptic dynamics applied to Flexor side only.')
@@ -443,32 +478,61 @@ if nn.rgs_connected == 1:
     conn.create_connections(R_rg2.rg_exc_tonic, R_rg1.rg_exc_bursting,'custom_rg_rg_R')
     conn.create_connections(R_rg2.rg_exc_tonic, R_rg1.rg_exc_tonic,'custom_rg_rg_R')
 
-    if nn.low_locomotion_v0d_right == 1: 
-        
-        print("Creating Connections for RIGHT V0d - LOW LOCOMOTION... ")
+    # v0d commissural 
+    if nn.low_locomotion_v0d_right == 1:
 
-        conn.create_connections(R_rg1.rg_exc_bursting, R_V0D.v0d_bursting, 'custom_rg_v0d_R') # low locomotion burst ipsilateral connection - RG 1 FLEX  to R_V0D excitatory connection. 
-        conn.create_connections(R_V0D.v0d_bursting, L_rg1.rg_exc_bursting, 'custom_v0d_rg_inh_R') # bursting v0d to contralateral rg bursting - INHIBITORY CONNECTION
-        # popfunc.print_last_conn_stats(conn, "custom_v0d_rg_inh_R")
+        conn.create_connections(R_rg1.rg_exc_bursting, R_V0D.v0d_tonic, 'custom_rg_v0d_R')  # ipsilateral 
+        conn.create_connections(R_V0D.v0d_tonic, L_rg1.rg_exc_bursting, 'custom_v0d_rg_inh_R')  # inhibits left flexor RG 
+
+
+    # v3 commissural 
+    if nn.low_locomotion_v3_right == 1:
+
+        # Flexor-to-flexor pathway
+        if nn.v3_connectivity_rg_flx == 1:
+
+            conn.create_connections(R_rg1.rg_exc_bursting, R_V3_Flx.v3_tonic, 'custom_rg_v3_R')
+            conn.create_connections(R_V3_Flx.v3_tonic, L_rg1.rg_exc_bursting, 'custom_v3_rg_R')
+
+        # Extensor-to-extensor pathway
+        if nn.v3_connectivity_rg_ext == 1:
+
+            conn.create_connections(R_rg2.rg_exc_bursting, R_V3_Ext.v3_tonic, 'custom_rg_v3_R')
+            conn.create_connections(R_V3_Ext.v3_tonic, L_rg2.rg_exc_bursting, 'custom_v3_rg_R')
+
+
+      
+
+    # flag for v3 activation of the population
+    if nn.low_locomotion_v3_left == 1: 
+
+        print("Creating connections for LEFT V3 (Flx/Ext) Low Locomotion")
+        
+        if nn.v3_connectivity_rg_flx == 1:  # FLEXOR FLAG 
+                
+            # connection from rg flexor to v3 flexor ipsilaterally
+            conn.create_connections(L_rg1.rg_exc_bursting, L_V3_Flx.v3_bursting, 'custom_rg_v3_R')  # ipsilateral connection with the mnp1 
+        
+            # connection from v3 flexor to left rg flexor contralaterally
+            conn.create_connections(L_V3_Flx.v3_bursting, R_rg1.rg_exc_bursting, 'custom_v3_rg_R')   # custom_v3_mnp_R Commissural conection 
+        
+        if nn.v3_connectivity_rg_ext == 1:  # EXTENSOR
+        
+            # connection from rg extensor to rg extensor ipsilaterally 
+            conn.create_connections(L_rg2.rg_exc_bursting, L_V3_Ext.v3_bursting, 'custom_rg_v3_R')
+        
+            # connection from V3 extensor to right rg extensor contrallaterally
+            conn.create_connections(L_V3_Ext.v3_bursting, R_rg2.rg_exc_bursting, 'custom_v3_rg_R')
     
-    if nn.low_locomotion_v3_right == 1: 
-
-        print("Creating connections for RIGHT V3 - Low Locomotion")
-        
-        # flx-flx
-        conn.create_connections(R_rg1.rg_exc_bursting, R_V3_Flx.v3_bursting, 'custom_rg_v3_R')        # ipsilateral connection with the mnp1 
-        conn.create_connections(R_V3_Flx.v3_bursting, L_rg1.rg_exc_bursting, 'custom_v3_rg_R')   # custom_v3_mnp_R Commissural conection 
-
-        if nn.v3_connectivity_rg_ext == 1:  # connect V3 to rg_ext
-
-            # ext-ext 
-            conn.create_connections(R_rg2.rg_exc_bursting, R_V3_Ext.v3_bursting, 'custom_rg_v3_R')
-            conn.create_connections(R_V3_Ext.v3_bursting, R_rg2.rg_exc_bursting, 'custom_v3_rg_R') # custom_v3_mnp_R
+    
+    
+    # ================================ END OF RIGHT SIDE CPG DEFINITIONS ==========================================================
 
 
-    # ================================ END OF RIGHT SIDE CPG DEFINITIONS & END OF CONN.CREATE_CONNECTIONS ==========================================================
 
-    ##  =============================== ONLINE WEIGHT RAMP =================================
+
+
+    ##  =============================== ONLINE WEIGHT RAMP EXPERIMENTS =================================
     if nn.online_ramp_experiment == 1 and nn.online_ramp_weight_experiment == 1: 
 
         print("[INFO] Online Ramp Weight Experiment is ON")

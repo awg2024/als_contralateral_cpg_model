@@ -1236,10 +1236,7 @@ class neural_network():
 
         # v3 connectivity flag 
         self.v3_connectivity_rg_ext = args["v3_connectivity_rg_ext"]
-
-
-        
-
+        self.v3_connectivity_rg_flx = args["v3_connectivity_rg_flx"]
 
         # online ramp params 
         self.w_start = args['w_start']

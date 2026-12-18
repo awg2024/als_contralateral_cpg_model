@@ -30,6 +30,9 @@ class commissural_population:
         self.v0c_tonic = []
         self.v0c_bursting = []
 
+        self.v3_tonic = []
+        self.v0d_tonic = []
+        
         self.v0d_all = []
         self.v0v_all = []
         self.v0c_all = []
@@ -113,8 +116,9 @@ class commissural_population:
             else: 
                 I_e = 0.0
 
-            tau_rise_E = netparams.tau_syn_e_rise_rc if pop_type != "V0C" else netparams.tau_syn_e_rise
-            tau_decay_E = netparams.tau_syn_e_decay_rc if pop_type != "V0C" else netparams.tau_syn_e_decay
+            tau_rise_E = netparams.tau_syn_e_rise
+            tau_decay_E = netparams.tau_syn_e_decay
+
             neuron_params = {
                 'C_m': nest.random.normal(netparams.C_m_bursting_mean, netparams.C_m_bursting_std),
                 'g_L': 26., 'E_L': -60.,
@@ -130,6 +134,8 @@ class commissural_population:
             }
 
 
+
+             # should we move this to the bursting side?? 
             if netparams.v0d_commissural_cell_loss == 1 or netparams.v0d_commissural_synaptic_loss == 1: 
                 
                 if netparams.days == 112:
@@ -198,13 +204,15 @@ class commissural_population:
                 self.v0c_tonic = neurons
             else:
                 self.v0c_bursting = neurons
+        
         elif pop_type == "V3":
-            if firing_behavior == "bursting":
-                self.v3_bursting = neurons 
-          
-
+            if firing_behavior == "tonic":
+                self.v3_tonic = neurons
+            elif firing_behavior == "bursting":
+                self.v3_bursting = neurons
+       
+       
         # Maintain full population list as Python list of GIDs
-
         if pop_type == "V0D":
             self.v0d_all = list(self.v0d_tonic) + list(self.v0d_bursting)
 
@@ -215,8 +223,7 @@ class commissural_population:
             self.v0c_all = list(self.v0c_tonic) + list(self.v0c_bursting)
         
         elif pop_type == "V3":
-            self.v3_all = list(self.v3_bursting) 
-
+            self.v3_all = list(neurons)
 
         # --- Self-connections ---
         if self_connection in ["inh", "exc"]:
