@@ -72,7 +72,8 @@ class create_inh_inter_population():
         self.mm_inh_inter_tonic = nest.Create("multimeter",netparams.mm_params)
         nest.Connect(self.white_noise_tonic,self.inh_inter_tonic,"all_to_all")
         nest.Connect(self.inh_inter_tonic,self.spike_detector_inh_inter_tonic,"one_to_one")
-        nest.Connect(self.mm_inh_inter_tonic,self.inh_inter_tonic)
+        # Multimeter not connected: recording V_m from every neuron at 1 ms slows the run and uses a lot of memory, and this trace is never read. Uncomment to record.
+        # nest.Connect(self.mm_inh_inter_tonic,self.inh_inter_tonic)
         
         if neuron_type=='V2b' and netparams.fb_v2b == 1:
             #Create poisson generator for feedback

@@ -25,9 +25,9 @@ import matplotlib.ticker as mticker
 import matplotlib.pyplot as plt
 import matplotlib
 
-ss.nest_start()
-nn=netparams.neural_network()
-conn=ConnectNetwork() 
+# NOTE: nest_start() is NOT called here. create_cpg.py already starts NEST; calling it
+# again on import reset the kernel and reinstalled the NESTML module a second time.
+# nn and conn are passed into cpg_utils() as arguments.
 
 import create_flx_rg as flx_rg
 import create_ext_rg as ext_rg
@@ -143,10 +143,10 @@ def cpg_utils(nn,popfunc, conn,
 
     # ========================== SPIKE REPORT CUSTOM POPFUNC FOR DEBUGGING TERMINAL INFO ==============================
 
-     # spike sanity check 
-    if nn.args['low_locomotion_v0d_right'] and nn.args['low_locomotion_v0d_left']:
+    # spike sanity check 
+    if nn.args.get('spike_sanity_check', 0) and nn.args['low_locomotion_v0d_right'] and nn.args['low_locomotion_v0d_left']:
 
-        popfunc.spike_report("RG FLX IPSILATERAL", senders_rc_1,       spiketimes_rc_1)
+        popfunc.spike_report("RG FLX IPSILATERAL", senders_exc1,       spiketimes_exc1)
         popfunc.spike_report("V0d IPSILATERAL",    senders_V0d,        spiketimes_V0d)
         
         popfunc.spike_report("RG FLX CONTRALATERAL EXC BURST", senders_contra_rg_exc_burst1, spiketimes_contra_rg_exc_burst1)
@@ -156,7 +156,7 @@ def cpg_utils(nn,popfunc, conn,
         popfunc.spike_report("IPSILATERAL MNP EXT",  senders_mnp2, spiketimes_mnp2)
 
         popfunc.spike_report("CONTRALATERAL MNP FLX", senders_contra_mnp1, spiketimes_contra_mnp1)
-        popfunc.spike_report("CONTRALATERAL MNP FLX", senders_contra_mnp2, spiketimes_contra_mnp2)
+        popfunc.spike_report("CONTRALATERAL MNP EXT", senders_contra_mnp2, spiketimes_contra_mnp2)
         
 
     if nn.fb_rg_flx == 1:
@@ -172,6 +172,12 @@ def cpg_utils(nn,popfunc, conn,
         senders_inh_inter_tonic1,spiketimes_inh_inter_tonic1 = popfunc.read_spike_data(inh1.spike_detector_inh_inter_tonic) 
         senders_inh_inter_tonic2,spiketimes_inh_inter_tonic2 = popfunc.read_spike_data(inh2.spike_detector_inh_inter_tonic)
         senders_inh_inter_tonic2_contra, spikestimes_inh_inter_tonic2_contra = popfunc.read_spike_data(inh2_contra.spike_detector_inh_inter_tonic)
+
+        # Population sizes taken from the populations themselves, so ipsi/contra and
+        # left/right always match what was actually built (incl. side-specific V1 loss)
+        n_v2b       = len(inh1.inh_inter_tonic)
+        n_v1        = len(inh2.inh_inter_tonic)
+        n_v1_contra = len(inh2_contra.inh_inter_tonic)
 
     #Calculate synaptic balance of rg populations and total CPG network - missing interneurons
     if nn.calculate_balance==1:
@@ -338,7 +344,7 @@ def cpg_utils(nn,popfunc, conn,
         spike_bins_mnps = spike_bins_mnp1+spike_bins_mnp2
 
         if nn.rgs_connected==1:
-            spike_bins_inh_inter_tonic1 = popfunc.rate_code_spikes(nn.num_inh_inter_tonic_v2b,spiketimes_inh_inter_tonic1) # ISSUE how would we know whether this is _l or _r? this is a problem for plotting and calculations -- post meeting problem 
+            spike_bins_inh_inter_tonic1 = popfunc.rate_code_spikes(n_v2b,spiketimes_inh_inter_tonic1) # ISSUE how would we know whether this is _l or _r? this is a problem for plotting and calculations -- post meeting problem 
             spike_bins_inh_inter1 = spike_bins_inh_inter_tonic1
             
             spike_bins_inh_inter1_true = spike_bins_inh_inter1
@@ -346,7 +352,7 @@ def cpg_utils(nn,popfunc, conn,
             
             print("V2b total spikes:", np.sum(spike_bins_inh_inter1_true))
 
-            spike_bins_inh_inter_tonic2 = popfunc.rate_code_spikes(nn.num_inh_inter_tonic_v1_L,spiketimes_inh_inter_tonic2)
+            spike_bins_inh_inter_tonic2 = popfunc.rate_code_spikes(n_v1,spiketimes_inh_inter_tonic2)
             spike_bins_inh_inter2 = spike_bins_inh_inter_tonic2
             
             spike_bins_inh_inter2_true = spike_bins_inh_inter2
@@ -479,11 +485,6 @@ def cpg_utils(nn,popfunc, conn,
         print(f"RG1 Exc (tonic) (Ipsilateral): {np.nanmean([np.nanmean(f) for f in rgexc1_tonic_freq]):.2f} Hz")
         print(f"RG2 Exc (tonic) (Ipsilateral): {np.nanmean([np.nanmean(f) for f in rgexc2_tonic_freq]):.2f} Hz")
 
-        print(f"RG1 Exc (bursting) (Contralateral): {np.nanmean([np.nanmean(f) for f in rgexc1_bursting_freq]):.2f} Hz")
-        print(f"RG2 Exc (bursting) (Contralateral): {np.nanmean([np.nanmean(f) for f in rgexc2_bursting_freq]):.2f} Hz")
-        print(f"RG1 Exc (tonic) (Contralateral): {np.nanmean([np.nanmean(f) for f in rgexc1_tonic_freq]):.2f} Hz")
-        print(f"RG2 Exc (tonic) (Contralateral): {np.nanmean([np.nanmean(f) for f in rgexc2_tonic_freq]):.2f} Hz")
-
         print(f"RG1 Inh (bursting): {np.nanmean([np.nanmean(f) for f in rginh1_bursting_freq]):.2f} Hz")
         print(f"RG2 Inh (bursting): {np.nanmean([np.nanmean(f) for f in rginh2_bursting_freq]):.2f} Hz")
 
@@ -513,15 +514,15 @@ def cpg_utils(nn,popfunc, conn,
 
         print(f"V0d (Ipsilateral): {np.nanmean([np.nanmean(f) for f in v0d_freq]):.2f} Hz")
         print(f"V3 (FLEXOR): {np.nanmean([np.nanmean(f) for f in v3_F_freq]):.2f} Hz")
-        print(f"V3 (EXTENSOR): {np.nanmean([np.nanmean(f) for f in v3_F_freq]):.2f} Hz")
+        print(f"V3 (EXTENSOR): {np.nanmean([np.nanmean(f) for f in v3_E_freq]):.2f} Hz")
 
         v0d_contra_freq, v0d_contra_times = popfunc.calculate_interspike_frequency(nn.v0d_pop_size, spiketimes_V0d_contra)
         v3_F_contra_freq, v3_F_contra_times = popfunc.calculate_interspike_frequency(nn.v3_pop_size,spiketimes_V3_F_contra)
         v3_E_contra_freq, v3_E_contra_times = popfunc.calculate_interspike_frequency(nn.v3_pop_size,spiketimes_V3_E_contra)
 
         print(f"V0d (Contralateral): {np.nanmean([np.nanmean(f) for f in v0d_contra_freq]):.2f} Hz")
-        print(f"V3 (Flexor): {np.nanmean([np.nanmean(f) for f in v3_F_contra_freq]):.2f} Hz")
-        print(f"V0d (Extensor): {np.nanmean([np.nanmean(f) for f in v3_E_contra_freq]):.2f} Hz")
+        print(f"V3 (FLEXOR) (Contralateral): {np.nanmean([np.nanmean(f) for f in v3_F_contra_freq]):.2f} Hz")
+        print(f"V3 (EXTENSOR) (Contralateral): {np.nanmean([np.nanmean(f) for f in v3_E_contra_freq]):.2f} Hz")
         
         v1a1_freq, v1a1_times = popfunc.calculate_interspike_frequency(nn.v1a_pop_size,spiketimes_V1a_1)
         v1a2_freq, v1a2_times = popfunc.calculate_interspike_frequency(nn.v1a_pop_size,spiketimes_V1a_2)
@@ -530,13 +531,13 @@ def cpg_utils(nn,popfunc, conn,
         rc2_freq, rc2_times = popfunc.calculate_interspike_frequency(nn.rc_pop_size,spiketimes_rc_2)
         
         if nn.rgs_connected:
-            v2b_freq, v2b_times =popfunc.calculate_interspike_frequency(nn.num_inh_inter_tonic_v2b,spiketimes_inh_inter_tonic1) # issue here as well 
+            v2b_freq, v2b_times =popfunc.calculate_interspike_frequency(n_v2b,spiketimes_inh_inter_tonic1) # issue here as well 
 
-            v1_freq, v1_times =popfunc.calculate_interspike_frequency(nn.num_inh_inter_tonic_v1_L,spiketimes_inh_inter_tonic2)
+            v1_freq, v1_times =popfunc.calculate_interspike_frequency(n_v1,spiketimes_inh_inter_tonic2)
 
             print(f"V1 (ipsilateral): {np.nanmean([np.nanmean(f) for f in v1_freq]):.2f} Hz")
 
-            v1_contra_freq, v1_contra_times = popfunc.calculate_interspike_frequency(nn.num_inh_inter_tonic_v1_L,spikestimes_inh_inter_tonic2_contra)
+            v1_contra_freq, v1_contra_times = popfunc.calculate_interspike_frequency(n_v1_contra,spikestimes_inh_inter_tonic2_contra)
      
             print(f"V1 (contralateral): {np.nanmean([np.nanmean(f) for f in v1_contra_freq]):.2f} Hz")
 
@@ -698,16 +699,16 @@ def cpg_utils(nn,popfunc, conn,
         ]).mean(axis=0)
 
 
-        # Convolve contralateral MNP
-        contra_mnp1_convolved, _, _ = popfunc.convolve_spiking_activity(nn.num_motor_neurons, spiketimes_contra_mnp1)
-        contra_mnp2_convolved, _, _ = popfunc.convolve_spiking_activity(nn.num_motor_neurons, spiketimes_contra_mnp2)
+        # Contralateral MNP: already smoothed above (mnp1/2_convolved_contra); reuse it under both names
+        contra_mnp1_convolved = mnp1_convolved_contra
+        contra_mnp2_convolved = mnp2_convolved_contra
 
                 
         # Convolve spike data - inh populations
         if nn.rgs_connected == 1:
-            v2b_convolved, _, _  = popfunc.convolve_spiking_activity(nn.num_inh_inter_tonic_v2b, spiketimes_inh_inter_tonic1)
-            v1_convolved, _, _  = popfunc.convolve_spiking_activity(nn.num_inh_inter_tonic_v1, spiketimes_inh_inter_tonic2)
-            v1_contra_convolved, _, _ = popfunc.convolve_spiking_activity(nn.num_inh_inter_tonic_v1, spikestimes_inh_inter_tonic2_contra)
+            v2b_convolved, _, _  = popfunc.convolve_spiking_activity(n_v2b, spiketimes_inh_inter_tonic1)
+            v1_convolved, _, _  = popfunc.convolve_spiking_activity(n_v1, spiketimes_inh_inter_tonic2)
+            v1_contra_convolved, _, _ = popfunc.convolve_spiking_activity(n_v1_contra, spikestimes_inh_inter_tonic2_contra)
 
 
         t_stop = time.perf_counter()    
@@ -819,41 +820,35 @@ def cpg_utils(nn,popfunc, conn,
             v0d_ipsi_y   = v0d_convolved * v0d_scale
             v0d_contra_y = v0d_contra_convolved * v0d_contra_scale
 
-            # choose a window + with burn. 
-            t0 = float(t[0] + 50.0)
-            t1 = float(t[-1])
+            # choose a window + with burn. Must use the smoothed traces' own time axis
+            # (convolved_time), not `t` from the rate-coded section, which has a different length.
+            t_v0d = np.asarray(convolved_time, dtype=float)
+            t0 = float(t_v0d[0] + 50.0)
+            t1 = float(t_v0d[-1])
 
             # defining peak params to gather some metrics on V0d activity. 
             MIN_PEAK_HEIGHT   = 30.0
             MIN_PEAK_DIST_MS  = 147
 
             pm_ipsi = popfunc.window_peak_rate_metrics(
-                t, v0d_ipsi_y, t0, t1,
+                t_v0d, v0d_ipsi_y, t0, t1,
                 min_peak_height=MIN_PEAK_HEIGHT,
                 min_peak_distance_ms=MIN_PEAK_DIST_MS
             )
 
             pm_contra = popfunc.window_peak_rate_metrics(
-                t, v0d_contra_y, t0, t1,
+                t_v0d, v0d_contra_y, t0, t1,
                 min_peak_height=MIN_PEAK_HEIGHT,
                 min_peak_distance_ms=MIN_PEAK_DIST_MS
             )
 
-            # These key names depend on your popfunc implementation.
-            # Common patterns: "peak_heights", or "peak_values".
-            ipsi_heights = np.asarray(
-                pm_ipsi.get("peak_heights", pm_ipsi.get("peak_values", [])),
-                dtype=float
-            )
-            contra_heights = np.asarray(
-                pm_contra.get("peak_heights", pm_contra.get("peak_values", [])),
-                dtype=float
-            )
+            ipsi_heights = np.asarray(pm_ipsi["peak_heights"], dtype=float)
+            contra_heights = np.asarray(pm_contra["peak_heights"], dtype=float)
 
             v0d_ipsi_peak_mean   = float(np.nanmean(ipsi_heights)) if ipsi_heights.size else np.nan
             v0d_contra_peak_mean = float(np.nanmean(contra_heights)) if contra_heights.size else np.nan
 
-            # NaN output? 
+            # NaN here means no V0d peak crossed MIN_PEAK_HEIGHT (30 Hz) in the window
             print(f'Average Peak of V0D (Ipsilateral) : {v0d_ipsi_peak_mean} Average Peak of V0D (Contralateral): {v0d_contra_peak_mean} ')
 
 
@@ -991,15 +986,15 @@ def cpg_utils(nn,popfunc, conn,
 
         
         # Scaling mnp1 & mnp2 contra 
-        mnp1_contra_convolved_scaled = mnp1_convolved_contra * mnp1_scale
-        mnp2_contra_convolved_scaled = mnp2_convolved_contra * mnp2_scale
+        mnp1_contra_convolved_scaled = mnp1_convolved_contra * contra_mnp1_scale
+        mnp2_contra_convolved_scaled = mnp2_convolved_contra * contra_mnp2_scale
         
         mnp1_contra_convolved_scaled_mean = np.nanmean(mnp1_contra_convolved_scaled)
         mnp2_contra_convolved_scaled_mean = np.nanmean(mnp2_contra_convolved_scaled)
-        mnp1_contra_convolved_max_scaled = np.nanmax(mnp1_convolved_contra * mnp1_scale)
-        mnp2_conta_convolved_max_scaled = np.nanmax(mnp2_convolved_contra * mnp1_scale)
+        mnp1_contra_convolved_max_scaled = np.nanmax(mnp1_convolved_contra * contra_mnp1_scale)
+        mnp2_contra_convolved_max_scaled = np.nanmax(mnp2_convolved_contra * contra_mnp2_scale)
 
-        print('[INFO] After scaling max firing rate of a Flx CONTRA  MN (Convolved):',round(mnp1_contra_convolved_max_scaled,2),'Ext MN:',round(mnp2_conta_convolved_max_scaled,2))
+        print('[INFO] After scaling max firing rate of a Flx CONTRA  MN (Convolved):',round(mnp1_contra_convolved_max_scaled,2),'Ext MN:',round(mnp2_contra_convolved_max_scaled,2))
         print('[INFO] After scaling mean firing rate of a Flx CONTRA MN (Convolved):',round(mnp1_contra_convolved_scaled_mean,2),'Ext MN:',round(mnp2_contra_convolved_scaled_mean,2))
         
         mnp1_contra_avg_norm = (mnp1_convolved_contra-np.min(mnp1_convolved_contra))/(np.max(mnp1_convolved_contra)-np.min(mnp1_convolved_contra))
@@ -1019,12 +1014,12 @@ def cpg_utils(nn,popfunc, conn,
         rg1_avg_norm = (rg1_convolved-np.min(rg1_convolved))/(np.max(rg1_convolved)-np.min(rg1_convolved))
         rg2_avg_norm = (rg2_convolved-np.min(rg2_convolved))/(np.max(rg2_convolved)-np.min(rg2_convolved))
 
-        rg1_contra_convolved_scaled = contra_rg1_convolved * rg1_scale 
-        rg2_contra_convolved_scaled = contra_rg2_convolved * rg2_scale 
+        rg1_contra_convolved_scaled = contra_rg1_convolved * contra_rg1_scale 
+        rg2_contra_convolved_scaled = contra_rg2_convolved * contra_rg2_scale 
         rg1_contra_convolved_scaled_mean = np.nanmean(rg1_contra_convolved_scaled)
         rg2_contra_convolved_scaled_mean = np.nanmean(rg2_contra_convolved_scaled)
-        rg_1_contra_convolved_max_scaled = np.nanmax(contra_rg1_convolved * rg1_scale)
-        rg_2_contra_convolved_max_scaled = np.nanmax(contra_rg2_convolved * rg2_scale) 
+        rg_1_contra_convolved_max_scaled = np.nanmax(contra_rg1_convolved * contra_rg1_scale)
+        rg_2_contra_convolved_max_scaled = np.nanmax(contra_rg2_convolved * contra_rg2_scale) 
         
         # The highest instantaneous population firing rate reached at any moment during the analysed time window, after spike binning + smoothing.
         print('[INFO] After scaling max firing rate of a Flx RG (Convolved):',round(rg_1_contra_convolved_max_scaled,2),'Ext RG:',round(rg_2_contra_convolved_max_scaled,2))
@@ -1043,7 +1038,8 @@ def cpg_utils(nn,popfunc, conn,
         if max(mnp1_contra_avg_norm) > 0 and max(mnp2_contra_avg_norm) > 0: 
 
             print("[INFO] Calling Analyze Output Function for MNP (Contralateral)")
-            avg_freq, avg_phase, bd_comparison = calc.analyze_output(mnp1_avg_norm,mnp2_avg_norm,mnp1_convolved_scaled,mnp2_convolved_scaled,'MNP',y_line_bd=0.4,y_line_phase=0.7)
+            #avg_freq, avg_phase, bd_comparison = calc.analyze_output(mnp1_contra_avg_norm,mnp2_contra_avg_norm,mnp1_convolved_scaled,mnp2_convolved_scaled,'MNP',y_line_bd=0.4,y_line_phase=0.7)
+            avg_freq, avg_phase, bd_comparison = calc.analyze_output(mnp1_contra_avg_norm, mnp2_contra_avg_norm, mnp1_contra_convolved_scaled, mnp2_contra_convolved_scaled, 'MNP', y_line_bd=0.4, y_line_phase=0.7)
             print(f"[INFO] Avg Frequency: {avg_freq} , Avg Phase: {avg_phase}, Burst Duration Comparision: {bd_comparison} ")
     
        
@@ -1445,7 +1441,7 @@ def cpg_utils(nn,popfunc, conn,
         
             ax_v3_right.plot(t, v3_F_contra_convolved * v3_F_contra_scale, color="tab:blue")
             ax_v3_right.plot(t, v3_E_contra_convolved * v3_E_contra_scale, color="tab:red")
-            ax_v3_right.legend(["V3 Ipsi FLEX", "V3 Ipsi EXT"], fontsize="xx-small")
+            ax_v3_right.legend(["V3 Contra FLEX", "V3 Contra EXT"], fontsize="xx-small")
             ax_v3_right.set_title("V3 Trace CONTRALATERAL (Flex + Ext)")
             ax_v3_right.set_ylabel("Freq (Hz)")
 
@@ -1813,7 +1809,7 @@ def cpg_utils(nn,popfunc, conn,
 
                         ax_v3_left.plot(t_sig, v3_f_ipsi, alpha=0.7)
                         ax_v3_left.plot(t_sig, v3_e_ipsi, linestyle="--", alpha=1.0)
-                        ax_mnp_right.legend(["V3 FLX ipsi", "V3 EXT ipsi"], fontsize="xx-small", ncol=2)
+                        ax_v3_left.legend(["V3 FLX ipsi", "V3 EXT ipsi"], fontsize="xx-small", ncol=2)
                         ax_v3_left.set_title("V3 Ipsilateral (Flexor + Extensor)")
                         ax_v3_left.set_ylabel("Freq (Hz)")
 
@@ -1906,10 +1902,10 @@ def cpg_utils(nn,popfunc, conn,
                     mnp1_contra = _as_sorted(contra_mnp1_convolved) * float(contra_mnp1_scale)
                     mnp2_contra = _as_sorted(contra_mnp2_convolved) * float(contra_mnp2_scale)
 
-                    v3_f_ipsi = _as_sorted(v3_E_convolved) * float(v3_F_scale)
-                    v3_e_ipsi = _as_sorted(v3_E_convolved) * float(v3_F_scale)
+                    v3_f_ipsi = _as_sorted(v3_F_convolved) * float(v3_F_scale)
+                    v3_e_ipsi = _as_sorted(v3_E_convolved) * float(v3_E_scale)
                     v3_f_contra = _as_sorted(v3_F_contra_convolved) * float(v3_F_contra_scale)
-                    v3_e_contra = _as_sorted(v3_E_contra_convolved) * float(v3_F_contra_scale)
+                    v3_e_contra = _as_sorted(v3_E_contra_convolved) * float(v3_E_contra_scale)
 
 
                     # Interpolate DRIVE log onto the signal time base for clean alignment
@@ -1950,7 +1946,7 @@ def cpg_utils(nn,popfunc, conn,
 
                     ax_v3_left.plot(t_sig, v3_f_ipsi, alpha=0.7)
                     ax_v3_left.plot(t_sig, v3_e_ipsi, linestyle="--", alpha=1.0)
-                    ax_mnp_right.legend(["V3 FLX ipsi", "V3 EXT ipsi"], fontsize="xx-small", ncol=2)
+                    ax_v3_left.legend(["V3 FLX ipsi", "V3 EXT ipsi"], fontsize="xx-small", ncol=2)
                     ax_v3_left.set_title("V3 Ipsilateral (Flexor + Extensor)")
                     ax_v3_left.set_ylabel("Freq (Hz)")
 
@@ -2146,7 +2142,7 @@ def cpg_utils(nn,popfunc, conn,
         if nn.args['v0d_degeneration_plot'] and nn.args["low_locomotion_v0d_left"] and nn.args["low_locomotion_v0d_right"] and nn.asymmetric_onset == 1: 
 
             days_after_onset = nn.days
-            print(f"[INFO] Plotting V0d Symmetric Degeneration: {days_after_onset}")
+            print(f"[INFO] Plotting V0d Asymmetric Degeneration: {days_after_onset}")
 
             #  FIX: define t_sig and sig_order BEFORE _as_sorted and the signals ──
             t_sig = np.asarray(convolved_time, dtype=float)
@@ -2231,6 +2227,8 @@ def cpg_utils(nn,popfunc, conn,
             days_after_onset = nn.days
             print(f"[INFO] Plotting V0d Symmetric Degeneration: {days_after_onset}")
 
+            # A new figure is needed here: `fig` previously pointed at an earlier, already-closed figure
+            fig = plt.figure(figsize=(16, 15))
             gs = gridspec.GridSpec(
                 4, 2,
                 height_ratios=[1.2, 1.2, 1.2, 0.6],
@@ -2348,8 +2346,8 @@ def cpg_utils(nn,popfunc, conn,
         # If RGs are connected, add inhibitory inter-neurons
         if nn.rgs_connected == 1:
             neuron_params.extend([
-                (nn.num_inh_inter_tonic_v2b, senders_inh_inter_tonic1), 
-                (nn.num_inh_inter_tonic_v1, senders_inh_inter_tonic2)
+                (n_v2b, senders_inh_inter_tonic1), 
+                (n_v1, senders_inh_inter_tonic2)
             ])
 
         # Initialize counters for spikes, sparse firing, and silent neurons
@@ -2431,7 +2429,10 @@ def cpg_utils(nn,popfunc, conn,
         plt.title('Poisson Spiking Input')    
         if nn.args['save_results']: plt.savefig(nn.pathFigures + '/' + f'{label}_poisson_spike_input.png',bbox_inches="tight")        
 
-    if nn.args['save_results']:        
+    # Close all figures from this call (several were left open, each holding 100k-point lines)
+    plt.close('all')
+
+    if nn.args['save_results'] and nn.isf_output == 1:        
 
         np.savetxt(nn.pathFigures + f'/{label}_output_mnp1.csv',mnp1_convolved_scaled,delimiter=',')
         np.savetxt(nn.pathFigures + f'/{label}_output_mnp2.csv',mnp2_convolved_scaled,delimiter=',')    
@@ -2439,59 +2440,53 @@ def cpg_utils(nn,popfunc, conn,
     if nn.args['save_results'] and nn.save_v0d_pops==1:
 
         if not nn.low_locomotion_v0d_left or not nn.low_locomotion_v0d_right:
-            print("V0d population is not activated. Skipping file saving.")
-            return
-
-        np.savetxt(nn.pathFigures + f'/{label}_output_v0d.csv',v0d_convolved_scaled,delimiter=',')
+            print("V0d population is not activated. Skipping V0d file saving.")
+        else:
+            np.savetxt(nn.pathFigures + f'/{label}_output_v0d.csv',v0d_convolved_scaled,delimiter=',')
 
     if nn.args['save_results'] and nn.save_rg_v1_pops==1: 
 
-        v1_convolved_scaled = spike_bins_inh_inter2
-        rg1_convolved_scaled = spike_bins_rg1
-        rg2_convolved_scaled = spike_bins_rg2
- 
-        np.savetxt(nn.pathFigures + f'/{label}_output_rg1.csv',rg1_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_rg2.csv',rg2_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_v1.csv',v1_convolved_scaled,delimiter=',')  
+        # Smoothed traces scaled to Hz (same processing as the MNP CSVs).
+        # Previously these were the rate-coded traces min-max normalised to 0-1.
+        if nn.isf_output == 1:
+            np.savetxt(nn.pathFigures + f'/{label}_output_rg1.csv',rg1_convolved_scaled,delimiter=',')
+            np.savetxt(nn.pathFigures + f'/{label}_output_rg2.csv',rg2_convolved_scaled,delimiter=',')
+            np.savetxt(nn.pathFigures + f'/{label}_output_v1.csv',v1_convolved * v1_scale,delimiter=',')
+        else:
+            print("[WARN] save_rg_v1_pops needs isf_output: 1 (smoothed traces). RG/V1 CSVs not saved.")
 
     if nn.args['save_results'] and nn.save_v3_pops==1: 
 
         if not nn.low_locomotion_v3_left or not nn.low_locomotion_v3_right:
-            print("V3 population is not activated. Skipping file saving.")
-            return
-              
-        np.savetxt(nn.pathFigures + f'/{label}_output_V3_F.csv',v3_F_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_V3_E.csv',v3_E_convolved_scaled,delimiter=',')
+            print("V3 population is not activated. Skipping V3 file saving.")
+        else:
+            np.savetxt(nn.pathFigures + f'/{label}_output_V3_F.csv',v3_F_convolved_scaled,delimiter=',')
+            np.savetxt(nn.pathFigures + f'/{label}_output_V3_E.csv',v3_E_convolved_scaled,delimiter=',')
 
     if nn.args['save_results'] and nn.save_all_pops==1:
 
-        rg1_convolved_scaled = spike_bins_rg1
-        rg2_convolved_scaled = spike_bins_rg2
-        v2b_convolved_scaled = spike_bins_inh_inter1
-        v1_convolved_scaled = spike_bins_inh_inter2
-        v2a1_convolved_scaled = spike_bins_exc_inter1
-        v2a2_convolved_scaled = spike_bins_exc_inter2
-        v0c1_convolved_scaled = spike_bins_V0c_1
-        v0c2_convolved_scaled = spike_bins_V0c_2
-        v1a1_convolved_scaled = spike_bins_V1a_1
-        v1a2_convolved_scaled = spike_bins_V1a_2
-        rc1_convolved_scaled = spike_bins_rc_1
-        rc2_convolved_scaled = spike_bins_rc_2
+        # Smoothed traces scaled to Hz, the same as every other CSV (MNP, V0d, V3, RG/V1).
+        # Previously these were the rate-coded traces min-max normalised to 0-1.
+        if nn.isf_output == 1:
+            all_pops = {
+                "rg1":  rg1_convolved_scaled,
+                "rg2":  rg2_convolved_scaled,
+                "v2b":  v2b_convolved * v2b_scale,
+                "v1":   v1_convolved * v1_scale,
+                "v2a1": v2a1_convolved * v2a1_scale,
+                "v2a2": v2a2_convolved * v2a2_scale,
+                "v0c1": v0c1_convolved * v0c1_scale,
+                "v0c2": v0c2_convolved * v0c2_scale,
+                "1a1":  v1a1_convolved * v1a1_scale,
+                "1a2":  v1a2_convolved * v1a2_scale,
+                "rc1":  rc1_convolved * rc1_scale,
+                "rc2":  rc2_convolved * rc2_scale,
+            }
+            for name, trace in all_pops.items():
+                np.savetxt(nn.pathFigures + f'/{label}_output_{name}.csv', trace, delimiter=',')
+        else:
+            print("[WARN] save_all_pops needs isf_output: 1 (smoothed traces). Population CSVs saved from rate-coded output instead (see below).")
 
-        np.savetxt(nn.pathFigures + f'/{label}_output_rg1.csv',rg1_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_rg2.csv',rg2_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_v2b.csv',v2b_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_v1.csv',v1_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_v2a1.csv',v2a1_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_v2a2.csv',v2a2_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_v0c1.csv',v0c1_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_v0c2.csv',v0c2_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_1a1.csv',v1a1_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_1a2.csv',v1a2_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_rc1.csv',rc1_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_rc2.csv',rc2_convolved_scaled,delimiter=',')  
-
-   
     if nn.args['save_results'] and nn.rate_coded_plot == 1 and nn.isf_output == 0:
         # Save population rate output
         np.savetxt(nn.pathFigures + f'/{label}_output_mnp1.csv',spike_bins_mnp1_true,delimiter=',')

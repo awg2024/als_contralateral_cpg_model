@@ -63,6 +63,7 @@ class mnp():
         nest.Connect(self.motor_neuron_pop,self.spike_detector_motor,"one_to_one")
         self.spike_detector_motor.n_events = 0		#ensure no spikes left from previous simulations
 
-        #Connect multimeters to neuron populations
-        nest.Connect(self.mm_motor,self.motor_neuron_pop)
+        #Connect multimeters to neuron populations (only needed for the membrane potential plot)
+        if netparams.membrane_potential_plot == 1:
+            nest.Connect(self.mm_motor,self.motor_neuron_pop)
        	        
