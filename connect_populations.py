@@ -46,7 +46,10 @@ class ConnectNetwork():
         self.num_of_synapses = []
         self.name_of_pops = []
         self.used_synapse_keys = set()
-        self.synapses = {}
+        # syn_type -> list of (source, target) population pairs.
+        # We only remember WHICH populations were connected; the synapses themselves
+        # are fetched from NEST later with get_synapses(), and only when needed.
+        self.connection_pairs = {}
 
         self.synapse_params = {
 
@@ -648,10 +651,12 @@ class ConnectNetwork():
     
     def create_connections(self, pop1, pop2, syn_type):
         """
-        Creates connections between populations with specified synapse type.
+        Connects pop1 -> pop2 using the parameters stored under syn_type.
 
-        Stores SynapseCollections in self.synapses[syn_type] as a LIST so repeated calls
-        for the same syn_type are accumulated (not overwritten).
+        This used to call nest.GetConnections() before and after every Connect to count
+        synapses. GetConnections searches NEST's connection tables, so with ~120
+        connection calls it made the build noticeably slower. Synapses are now only
+        fetched when an experiment needs them (see get_synapses).
         """
         # record that this synapse key was actually used
         self.used_synapse_keys.add(syn_type)
@@ -662,54 +667,38 @@ class ConnectNetwork():
             return
 
         # fetch config
-        conn_dict = getattr(netparams, self.synapse_params[syn_type]["conn_dict"])
+        conn_dict  = getattr(netparams, self.synapse_params[syn_type]["conn_dict"])
         syn_params = self.synapse_params[syn_type]["syn_params"]
-
-        if syn_type in ("custom_v0d_rg_inh_L", "custom_v0d_rg_inh_R"):
-            print("[DEBUG PARAMS]", syn_type,
-                "mean", getattr(netparams, f"w_{syn_type}_mean", "MISSING"),
-                "std",  getattr(netparams, f"w_{syn_type}_std", "MISSING"),
-                "syn_params.weight=", syn_params["weight"])
-
-            time.sleep(20)
-
         sparsity   = getattr(netparams, self.synapse_params[syn_type]["sparsity"])
-
-        # (optional) before/after count for this exact (src,tgt) pair
-        before = len(nest.GetConnections(source=pop1, target=pop2))
 
         # create the connection
         nest.Connect(pop1, pop2, conn_dict, syn_params)
 
-        # capture just-created (src,tgt) connection set
-        conns = nest.GetConnections(source=pop1, target=pop2)
-
-        # accumulate handles for later experiments/analysis
-        self.synapses.setdefault(syn_type, []).append(conns)
-
-        # stats / bookkeeping
-        after = len(conns)
-        added = after - before
-
-        self.local_connections = after
+        # remember which populations were connected (cheap; no NEST query)
+        self.connection_pairs.setdefault(syn_type, []).append((pop1, pop2))
         self.name_of_pops.append(syn_type)
-        self.num_of_synapses.append(self.local_connections)
-
-        weight_mean_name = f"w_{syn_type}_mean"
-        weight_std_name  = f"w_{syn_type}_std"
 
         print(
             f"{syn_type} connection created, connectivity %, weight (mean,std) = {sparsity},",
-            getattr(netparams, weight_mean_name),
-            getattr(netparams, weight_std_name)
+            getattr(netparams, f"w_{syn_type}_mean"),
+            getattr(netparams, f"w_{syn_type}_std")
         )
-        #print(f"[CONNECTION INFO] {syn_type}: before={before} after={after} added={added}")
-        
+
+    def get_synapses(self, syn_type):
+        """
+        Returns a list of SynapseCollections, one per create_connections() call made
+        with this syn_type. Queries NEST, so call it once (e.g. before a weight ramp),
+        not inside a simulation loop.
+        """
+        return [nest.GetConnections(source=src, target=tgt)
+                for src, tgt in self.connection_pairs.get(syn_type, [])]
+
     def calculate_synapse_percentage(self):
+        # Counts synapses on demand (slow on big networks; only call for debugging).
+        self.num_of_synapses = [sum(len(c) for c in self.get_synapses(k)) for k in self.connection_pairs]
         self.all_connections = len(nest.GetConnections())
-        self.percentage_of_connections = [x//self.all_connections for x in self.num_of_synapses]       
         print('Total connections: ',self.all_connections)
-        print('Name of connections: ',self.name_of_pops)
+        print('Name of connections: ',list(self.connection_pairs))
         print('Local connections: ',self.num_of_synapses)
         
     def sum_weights_per_source(self,population):

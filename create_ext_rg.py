@@ -112,9 +112,10 @@ class create_rg_population():
             self.spike_detector_rg_inh_tonic.n_events = 0	#ensure no spikes left from previous simulations
                     
         #Connect multimeters to neuron populations
-        nest.Connect(self.mm_rg_exc_bursting,self.rg_exc_bursting)
-        nest.Connect(self.mm_rg_inh_bursting,self.rg_inh_bursting)
-        if netparams.ext_exc_tonic_count != 0: 
-            nest.Connect(self.mm_rg_exc_tonic,self.rg_exc_tonic)
-        if netparams.ext_inh_tonic_count != 0: 
-            nest.Connect(self.mm_rg_inh_tonic,self.rg_inh_tonic)     	        
+        # Multimeter not connected: recording V_m from every neuron at 1 ms slows the run and uses a lot of memory, and this trace is never read. Uncomment to record.
+        # nest.Connect(self.mm_rg_exc_bursting,self.rg_exc_bursting)
+        # nest.Connect(self.mm_rg_inh_bursting,self.rg_inh_bursting)
+        # if netparams.ext_exc_tonic_count != 0: 
+        #     nest.Connect(self.mm_rg_exc_tonic,self.rg_exc_tonic)
+        # if netparams.ext_inh_tonic_count != 0: 
+        #     nest.Connect(self.mm_rg_inh_tonic,self.rg_inh_tonic)

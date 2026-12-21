@@ -54,7 +54,7 @@ class nest_start():
         
         nest.SetKernelStatus({"resolution":nn.time_resolution})
         nest.SetKernelStatus({'rng_seed': nn.rng_seed})
-        #nest.SetKernelStatus({'print_time': True})
+        nest.SetKernelStatus({'print_time': True})
         plt.rcParams.update({'font.size': 20})
         nest.GetKernelStatus("recording_backends")
 

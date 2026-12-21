@@ -66,7 +66,8 @@ class create_exc_inter_population():
         nest.Connect(self.exc_inter_tonic,self.spike_detector_exc_inter_tonic,"one_to_one")        
 
         #Connect multimeters to neuron populations
-        nest.Connect(self.mm_exc_inter_tonic,self.exc_inter_tonic)      
+        # Multimeter not connected: recording V_m from every neuron at 1 ms slows the run and uses a lot of memory, and this trace is never read. Uncomment to record.
+        # nest.Connect(self.mm_exc_inter_tonic,self.exc_inter_tonic)
         
         #Connect neurons within exc interneuron pop        
         nest.Connect(self.exc_inter_tonic,self.exc_inter_tonic,'all_to_all',self.exc_syn_params)

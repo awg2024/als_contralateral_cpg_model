@@ -47,10 +47,35 @@ SEED = sys.argv[1]
 TEST_NAME = sys.argv[2]
 
 
+# ---------------------------------------------------------------------------
+# Feedback helper (used by every simulation loop below)
+# ---------------------------------------------------------------------------
+# Feedback only matters if at least one fb_* flag in the YAML is 1. When they are
+# all 0 (the current config), reading motor-neuron spikes every 1 ms changes nothing
+# in the network and only slows the loop, so it is skipped.
+FEEDBACK_ON = any([nn.fb_rg_flx, nn.fb_rg_ext, nn.fb_v2b, nn.fb_v1, nn.fb_1a_flx, nn.fb_1a_ext])
 
-# here we need to make a debugging output for the <SIDE>_output_rg1.csv (which is flexor)
-# and then another for the <SIDE>_output_rg1.csv (which is extensor)
-# can we calculate it through a previous / utilised function so we dont redefine a flequency calculation? 
+def apply_feedback():
+    """One feedback update for both sides: read recent MN spikes, update Poisson rates."""
+    if not FEEDBACK_ON:
+        return
+    sides = [
+        (L_mnp1, L_mnp2, L_fb, L_rg1, L_rg2, L_inh1, L_inh2, L_V1a_1, L_V1a_2),
+        (R_mnp1, R_mnp2, R_fb, R_rg1, R_rg2, R_inh1, R_inh2, R_V1a_1, R_V1a_2),
+    ]
+    for mnp_flx, mnp_ext, fb, rg1, rg2, inh1, inh2, v1a_1, v1a_2 in sides:
+        num_spikes_flx = popfunc.read_recent_spike_data(mnp_flx.spike_detector_motor)
+        num_spikes_ext = popfunc.read_recent_spike_data(mnp_ext.spike_detector_motor)
+        fb.send_muscle_activation(num_spikes_flx, num_spikes_ext)
+        flx_1a, ext_1a, flx_1b, ext_1b, *_ = fb.receive_muscle_afferents()
+
+        if nn.fb_rg_flx: nest.SetStatus(rg1.rg_flx_pg, {"rate": flx_1a})
+        if nn.fb_rg_ext: nest.SetStatus(rg2.rg_ext_pg, {"rate": ext_1b})
+        if nn.fb_v2b:    nest.SetStatus(inh1.v2b_pg,   {"rate": flx_1a})
+        if nn.fb_v1:     nest.SetStatus(inh2.v1_pg,    {"rate": ext_1b})
+        if nn.fb_1a_flx: nest.SetStatus(v1a_1.v1a_1_pg, {"rate": ext_1b})
+        if nn.fb_1a_ext: nest.SetStatus(v1a_2.v1a_2_pg, {"rate": flx_1a})
+
 
 #Create neuron populations - NEST
 # =====================================
@@ -139,12 +164,12 @@ if nn.remove_descending_drive==0: # with descending drive
     L_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='sensory_feedback')
     L_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='sensory_feedback')
 
-    # V0d commissural 
-    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='descending_inh_L')
+    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='descending_inh_L', side='L') 
+    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_L, input_type='descending_inh_L', side='L') 
 
-    # V3 Flx and Ext following Zhang 2022 et al., implementation 
-    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L')
-    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L')
+    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L', side='L') 
+    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L', side='L')
+    
 
 
 
@@ -158,14 +183,12 @@ elif nn.remove_descending_drive==1: # without descending drive
     L_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='none')
     L_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='none')
 
-    # V0d commissural 
-    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='none')
+    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='none', side='L') 
+    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_L, input_type='none', side='L') 
 
-    # V3 Flx and Ext following Zhang 2022 et al., implementation 
-    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none')
-    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none')
-        
-
+    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none', side='L') 
+    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none', side='L')
+    
 
 if nn.slow_syn_bias == 'flx':
     print('Slow synaptic dynamics applied to Flexor side only.')
@@ -324,12 +347,12 @@ if nn.remove_descending_drive==0:  # with descending drive
     R_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='sensory_feedback')
     R_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='sensory_feedback')
 
-    # V0d commissural 
-    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='descending_inh_R')
+    # create contralateral interneuron populations - BURSTING AND TONIC SUBTYPES 
+    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='descending_inh_R', side='R') 
+    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_R, input_type='descending_inh_R', side='R') 
 
-    # V3 commissural following Zhang 2022 et al., 
-    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R')
-    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R')
+    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R', side='R') 
+    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R', side='R') 
 
 
 elif nn.remove_descending_drive==1: # without descending drive 
@@ -340,15 +363,12 @@ elif nn.remove_descending_drive==1: # without descending drive
     R_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='none')
     R_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='none')
 
-    # V0d commissural 
-    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='none')
+       # create contralateral interneuron populations - BURSTING AND TONIC SUBTYPES 
+    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='none', side='R') 
+    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_R, input_type='none', side='R') 
 
-    # V3 commissural following Zhang 2022 et al., 
-    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none')
-    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none')
-
-
-
+    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none', side='R') 
+    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none', side='R') 
 
 if nn.slow_syn_bias == 'flx':
     print('Slow synaptic dynamics applied to Flexor side only.')
@@ -561,7 +581,7 @@ if nn.rgs_connected == 1:
 
         specified_weight = nn.online_ramp_weight  
 
-        conns_list = conn.synapses.get(specified_weight, [])
+        conns_list = conn.get_synapses(specified_weight)   # fetched once, here
         if not conns_list:
             raise RuntimeError(f"No synapses recorded for key: {specified_weight}")
 
@@ -621,7 +641,7 @@ if nn.rgs_connected == 1:
 
             # Apply: preserves sign of inhibitory weights
             w_new = w0 * mult
-            nest.SetStatus(connections, [{"weight": float(w)} for w in w_new])
+            connections.set(weight=w_new.tolist())   # one call instead of a list of dicts
 
             # Log BOTH multiplier and real mean weight
             online_ramp_log["time"].append(t)
@@ -631,48 +651,30 @@ if nn.rgs_connected == 1:
             # Backward-compatible key used by existing plotting utilities
             online_ramp_log["weight"].append(mw)
 
-            # --- MID-RAMP collapse check (rolling window) ---
-            t1 = float(nest.biological_time)
-            t0w = max(float(t0), t1 - collapse_window_ms)  # don’t go before ramp start
+            # (collapse check now runs once after the loop, see below)
 
-            rate_out = popfunc.window_rates_from_spike_detector(
-                collapse_detector,
-                collapse_n_neurons,
-                t0w,
-                t1
-            )
-
-            mean_hz = rate_out["mean_hz"]  # per-neuron mean (single number)
-            is_collapsed = (mean_hz < collapse_threshold_hz)
-            online_ramp_log["collapse"].append(1 if is_collapsed else 0)
-
-            # --- feedback L ---
-            num_spikes_flx_L = popfunc.read_recent_spike_data(L_mnp1.spike_detector_motor)
-            num_spikes_ext_L = popfunc.read_recent_spike_data(L_mnp2.spike_detector_motor)
-            L_fb.send_muscle_activation(num_spikes_flx_L, num_spikes_ext_L)
-            flx_1a_L, ext_1a_L, flx_1b_L, ext_1b_L, *_ = L_fb.receive_muscle_afferents()
-
-            if nn.fb_rg_flx: nest.SetStatus(L_rg1.rg_flx_pg, {"rate": flx_1a_L})
-            if nn.fb_rg_ext: nest.SetStatus(L_rg2.rg_ext_pg, {"rate": ext_1b_L})
-            if nn.fb_v2b:    nest.SetStatus(L_inh1.v2b_pg, {"rate": flx_1a_L})
-            if nn.fb_v1:     nest.SetStatus(L_inh2.v1_pg, {"rate": ext_1b_L})
-
-            # --- feedback R ---
-            num_spikes_flx_R = popfunc.read_recent_spike_data(R_mnp1.spike_detector_motor)
-            num_spikes_ext_R = popfunc.read_recent_spike_data(R_mnp2.spike_detector_motor)
-            R_fb.send_muscle_activation(num_spikes_flx_R, num_spikes_ext_R)
-            flx_1a_R, ext_1a_R, flx_1b_R, ext_1b_R, *_ = R_fb.receive_muscle_afferents()
-
-            if nn.fb_rg_flx: nest.SetStatus(R_rg1.rg_flx_pg, {"rate": flx_1a_R})
-            if nn.fb_rg_ext: nest.SetStatus(R_rg2.rg_ext_pg, {"rate": ext_1b_R})
-            if nn.fb_v2b:    nest.SetStatus(R_inh1.v2b_pg, {"rate": flx_1a_R})
-            if nn.fb_v1:     nest.SetStatus(R_inh2.v1_pg, {"rate": ext_1b_R})
+            apply_feedback()  # no-op when all fb_* flags are 0
 
 
             print(
                 f"t={t:.1f} ms | mult={mult:.2f} | mean weight={np.mean(w_new):.3f}",
                 end="\r"
             )
+
+        # --- Collapse check, done once after the ramp ---
+        # Same rule as before: mean rate per neuron over the 200 ms before each logged
+        # time (never before the ramp start), compared with collapse_threshold_hz.
+        # It used to run every 1 ms step and re-read every spike recorded since t=0,
+        # which got slower as the run went on.
+        all_times = np.sort(np.concatenate(
+            [np.asarray(ev["times"], dtype=float) for ev in nest.GetStatus(collapse_detector, "events")]
+        ))
+        t_log = np.asarray(online_ramp_log["time"], dtype=float)
+        win_start = np.maximum(t0, t_log - collapse_window_ms)
+        n_in_window = np.searchsorted(all_times, t_log, "left") - np.searchsorted(all_times, win_start, "left")
+        dur_s = np.maximum(1e-12, (t_log - win_start) / 1000.0)
+        mean_hz = n_in_window / dur_s / max(1, collapse_n_neurons)
+        online_ramp_log["collapse"] = [1 if hz < collapse_threshold_hz else 0 for hz in mean_hz]
 
         w_after = np.array(nest.GetStatus(connections, "weight"), dtype=float)
         print("\nAFTER mean:", float(np.mean(w_after)),
@@ -788,39 +790,10 @@ if nn.rgs_connected == 1:
             online_ramp_log["time"].append(t)
             online_ramp_log["drive"].append(float(x_new))
 
-            # collapse check
-            t1  = float(nest.biological_time)
-            t0w = max(t0, t1 - collapse_window_ms)
-
-            rate_out = popfunc.window_rates_from_spike_detector(
-                collapse_detector, collapse_n_neurons, t0w, t1
-            )
-            mean_hz = float(rate_out["mean_hz"])
-            # is_collapsed = (mean_hz < collapse_threshold_hz)
-            # online_ramp_log["collapse"].append(1 if is_collapsed else 0)
+            # (removed: a per-step collapse rate was computed here but never used)
 
 
-            # --- feedback L ---
-            num_spikes_flx_L = popfunc.read_recent_spike_data(L_mnp1.spike_detector_motor)
-            num_spikes_ext_L = popfunc.read_recent_spike_data(L_mnp2.spike_detector_motor)
-            L_fb.send_muscle_activation(num_spikes_flx_L, num_spikes_ext_L)
-            flx_1a_L, ext_1a_L, flx_1b_L, ext_1b_L, *_ = L_fb.receive_muscle_afferents()
-
-            if nn.fb_rg_flx: nest.SetStatus(L_rg1.rg_flx_pg, {"rate": flx_1a_L})
-            if nn.fb_rg_ext: nest.SetStatus(L_rg2.rg_ext_pg, {"rate": ext_1b_L})
-            if nn.fb_v2b:    nest.SetStatus(L_inh1.v2b_pg, {"rate": flx_1a_L})
-            if nn.fb_v1:     nest.SetStatus(L_inh2.v1_pg, {"rate": ext_1b_L})
-
-            # --- feedback R ---
-            num_spikes_flx_R = popfunc.read_recent_spike_data(R_mnp1.spike_detector_motor)
-            num_spikes_ext_R = popfunc.read_recent_spike_data(R_mnp2.spike_detector_motor)
-            R_fb.send_muscle_activation(num_spikes_flx_R, num_spikes_ext_R)
-            flx_1a_R, ext_1a_R, flx_1b_R, ext_1b_R, *_ = R_fb.receive_muscle_afferents()
-
-            if nn.fb_rg_flx: nest.SetStatus(R_rg1.rg_flx_pg, {"rate": flx_1a_R})
-            if nn.fb_rg_ext: nest.SetStatus(R_rg2.rg_ext_pg, {"rate": ext_1b_R})
-            if nn.fb_v2b:    nest.SetStatus(R_inh1.v2b_pg, {"rate": flx_1a_R})
-            if nn.fb_v1:     nest.SetStatus(R_inh2.v1_pg, {"rate": ext_1b_R})
+            apply_feedback()  # no-op when all fb_* flags are 0
 
             print(f"t={t:.1f} ms | I_e={x_new:.2f}", end="\r")
 
@@ -891,10 +864,10 @@ if nn.rgs_connected == 1:
         )
 
         base_map = {  # dictionary of baseline drives for different targets
-            "L_V3_Flx.v3_bursting": I_e_tonic_v3_L_mean,
-            "R_V3_Flx.v3_bursting": I_e_tonic_v3_R_mean,
-            "L_V0D.v0d_bursting": I_e_tonic_inh_L_mean,
-            "R_V0D.v0d_bursting": I_e_tonic_inh_R_mean,
+            "L_V3_Flx.v3_bursting": nn.I_e_tonic_v3_L_mean,
+            "R_V3_Flx.v3_bursting": nn.I_e_tonic_v3_R_mean,
+            "L_V0D.v0d_bursting": nn.I_e_tonic_inh_L_mean,
+            "R_V0D.v0d_bursting": nn.I_e_tonic_inh_R_mean,
         }
 
         drive_targets = popfunc.resolve_targets_to_nc(
@@ -965,27 +938,7 @@ if nn.rgs_connected == 1:
                 online_stepwise_log["mult"].append(mult)
                 online_stepwise_log["drive"].append(mult)  # multiplier sufficient
 
-                # --- feedback L ---
-                num_spikes_flx_L = popfunc.read_recent_spike_data(L_mnp1.spike_detector_motor)
-                num_spikes_ext_L = popfunc.read_recent_spike_data(L_mnp2.spike_detector_motor)
-                L_fb.send_muscle_activation(num_spikes_flx_L, num_spikes_ext_L)
-                flx_1a_L, ext_1a_L, flx_1b_L, ext_1b_L, *_ = L_fb.receive_muscle_afferents()
-
-                if nn.fb_rg_flx: nest.SetStatus(L_rg1.rg_flx_pg, {"rate": flx_1a_L})
-                if nn.fb_rg_ext: nest.SetStatus(L_rg2.rg_ext_pg, {"rate": ext_1b_L})
-                if nn.fb_v2b:    nest.SetStatus(L_inh1.v2b_pg, {"rate": flx_1a_L})
-                if nn.fb_v1:     nest.SetStatus(L_inh2.v1_pg, {"rate": ext_1b_L})
-
-                # --- feedback R ---
-                num_spikes_flx_R = popfunc.read_recent_spike_data(R_mnp1.spike_detector_motor)
-                num_spikes_ext_R = popfunc.read_recent_spike_data(R_mnp2.spike_detector_motor)
-                R_fb.send_muscle_activation(num_spikes_flx_R, num_spikes_ext_R)
-                flx_1a_R, ext_1a_R, flx_1b_R, ext_1b_R, *_ = R_fb.receive_muscle_afferents()
-
-                if nn.fb_rg_flx: nest.SetStatus(R_rg1.rg_flx_pg, {"rate": flx_1a_R})
-                if nn.fb_rg_ext: nest.SetStatus(R_rg2.rg_ext_pg, {"rate": ext_1b_R})
-                if nn.fb_v2b:    nest.SetStatus(R_inh1.v2b_pg, {"rate": flx_1a_R})
-                if nn.fb_v1:     nest.SetStatus(R_inh2.v1_pg, {"rate": ext_1b_R})
+                apply_feedback()  # no-op when all fb_* flags are 0
 
                 print(
                     f"PLATEAU={k+1}/{num_plateaus} | "
@@ -1021,8 +974,8 @@ if nn.rgs_connected == 1:
                     R_V3_Flx.spike_detector, nn.v3_pop_size, t_step_start, t_step_end
                 )
 
-                print(f"| LEFT V3 spikes={L_v0d_out['n_spikes']} LEFT V3 mean_hz={L_v0d_out['mean_hz']:.3f}")
-                print(f"| RIGHT V3 spikes={R_v0d_out['n_spikes']} LEFT V3 mean_hz={R_v0d_out['mean_hz']:.3f}")
+                print(f"| LEFT V3 spikes={L_v3_out['n_spikes']} LEFT V3 mean_hz={L_v3_out['mean_hz']:.3f}")
+                print(f"| RIGHT V3 spikes={R_v3_out['n_spikes']} RIGHT V3 mean_hz={R_v3_out['mean_hz']:.3f}")
 
 
             # Store plateau boundaries + metrics
@@ -1134,15 +1087,15 @@ if nn.rgs_connected == 1:
 
             src, tgt = key_to_src_tgt[key]
             
-            # derving source and target 
-            conn = nest.GetConnections(source=src, target=tgt)
+            # derving source and target (named syn_coll so the ConnectNetwork `conn` is not overwritten)
+            syn_coll = nest.GetConnections(source=src, target=tgt)
 
-            if len(conn) == 0:
+            if len(syn_coll) == 0:
                 raise RuntimeError(f"No connections found for {key}")
 
-            connections_list.append(conn)
+            connections_list.append(syn_coll)
 
-            w_base = np.asarray(nest.GetStatus(conn, "weight"), dtype=float)
+            w_base = np.asarray(nest.GetStatus(syn_coll, "weight"), dtype=float)
             connection_baselines.append(w_base.copy()) # this is acting as a baseline hash weight. safe keeping to ensure we are not overwriting this. 
             print(f"[INFO] Synapse {key} | Mean={w_base.mean():.3f} | "f"Min={w_base.min():.3f} | Max={w_base.max():.3f}")
 
@@ -1158,24 +1111,14 @@ if nn.rgs_connected == 1:
             print(f"\n[STEP {k+1}/{len(step_scales)}] mult={mult:.3f}")
 
              # Apply weight scaling per weight 
-            for conn, w_base in zip(connections_list, connection_baselines):
-
-                n_samp = min(200, len(conn))
-                idx = np.random.choice(len(conn), size=n_samp, replace=False)
-                w_pre_all = np.asarray(nest.GetStatus(conn, "weight"), dtype=float)
-                w_pre = w_pre_all[idx]
-            
+            for syn_coll, w_base in zip(connections_list, connection_baselines):
 
                 w_new = w_base * mult
                 
-                # applying new weight. 
-                nest.SetStatus(conn, [{"weight": float(w)} for w in w_new])
+                # applying new weight (one call; the unused before/after weight reads were removed)
+                syn_coll.set(weight=w_new.tolist())
 
                 mw = float(np.mean(w_new))
-                #print(f"[INFO] Applying mean_w={mw:.3f} to connection")
-
-                w_post_all = np.asarray(nest.GetStatus(conn, "weight"), dtype=float)
-                w_post = w_post_all[idx]
 
             # plateau start time (after applying weights)
             t_step_start = float(nest.biological_time)
@@ -1192,27 +1135,7 @@ if nn.rgs_connected == 1:
                 online_stepwise_log["mean_weight"].append(mw)
                 online_stepwise_log["weight"].append(mw)
 
-                # --- feedback L ---
-                num_spikes_flx_L = popfunc.read_recent_spike_data(L_mnp1.spike_detector_motor)
-                num_spikes_ext_L = popfunc.read_recent_spike_data(L_mnp2.spike_detector_motor)
-                L_fb.send_muscle_activation(num_spikes_flx_L, num_spikes_ext_L)
-                flx_1a_L, ext_1a_L, flx_1b_L, ext_1b_L, *_ = L_fb.receive_muscle_afferents()
-
-                if nn.fb_rg_flx: nest.SetStatus(L_rg1.rg_flx_pg, {"rate": flx_1a_L})
-                if nn.fb_rg_ext: nest.SetStatus(L_rg2.rg_ext_pg, {"rate": ext_1b_L})
-                if nn.fb_v2b:    nest.SetStatus(L_inh1.v2b_pg, {"rate": flx_1a_L})
-                if nn.fb_v1:     nest.SetStatus(L_inh2.v1_pg, {"rate": ext_1b_L})
-
-                # --- feedback R ---
-                num_spikes_flx_R = popfunc.read_recent_spike_data(R_mnp1.spike_detector_motor)
-                num_spikes_ext_R = popfunc.read_recent_spike_data(R_mnp2.spike_detector_motor)
-                R_fb.send_muscle_activation(num_spikes_flx_R, num_spikes_ext_R)
-                flx_1a_R, ext_1a_R, flx_1b_R, ext_1b_R, *_ = R_fb.receive_muscle_afferents()
-
-                if nn.fb_rg_flx: nest.SetStatus(R_rg1.rg_flx_pg, {"rate": flx_1a_R})
-                if nn.fb_rg_ext: nest.SetStatus(R_rg2.rg_ext_pg, {"rate": ext_1b_R})
-                if nn.fb_v2b:    nest.SetStatus(R_inh1.v2b_pg, {"rate": flx_1a_R})
-                if nn.fb_v1:     nest.SetStatus(R_inh2.v1_pg, {"rate": ext_1b_R})
+                apply_feedback()  # no-op when all fb_* flags are 0
 
                 print(
                     f"STEP={k+1}/{num_plateaus} mult={mult:.2f} | "
@@ -1383,51 +1306,21 @@ if nn.rgs_connected == 1:
         init_time = 50
         nest.Simulate(init_time)
         num_steps = int(nn.sim_time / nn.time_resolution)
+        step_ms = nn.time_resolution * 10
+        n_loop_steps = int(num_steps / 10) - init_time   # same total sim time as before
         t_start = time.perf_counter()
 
-        # this loops every no.steps for each time_resolution 
-        for i in range(int(num_steps / 10) - init_time):
-            nest.Simulate(nn.time_resolution * 10)
-
-            # --- L_ side feedback ---
-            num_spikes_flx_L = popfunc.read_recent_spike_data(L_mnp1.spike_detector_motor)
-            num_spikes_ext_L = popfunc.read_recent_spike_data(L_mnp2.spike_detector_motor)
-            L_fb.send_muscle_activation(num_spikes_flx_L, num_spikes_ext_L)
-            flx_1a_feedback_L, ext_1a_feedback_L, flx_1b_feedback_L, ext_1b_feedback_L, flx_11_feedback_L, ext_11_feedback_L = L_fb.receive_muscle_afferents()
-            
-            if nn.fb_rg_flx == 1:
-                nest.SetStatus(L_rg1.rg_flx_pg, {"rate": flx_1a_feedback_L})
-            if nn.fb_rg_ext == 1:
-                nest.SetStatus(L_rg2.rg_ext_pg, {"rate": ext_1b_feedback_L})
-            if nn.fb_v2b == 1:
-                nest.SetStatus(L_inh1.v2b_pg, {"rate": flx_1a_feedback_L})
-            if nn.fb_v1 == 1:
-                nest.SetStatus(L_inh2.v1_pg, {"rate": ext_1b_feedback_L})
-            if nn.fb_1a_flx == 1:
-                nest.SetStatus(L_V1a_1.v1a_1_pg, {"rate": ext_1b_feedback_L})
-            if nn.fb_1a_ext == 1:
-                nest.SetStatus(L_V1a_2.v1a_2_pg, {"rate": flx_1a_feedback_L})
-
-            # --- R_ side feedback ---
-            num_spikes_flx_R = popfunc.read_recent_spike_data(R_mnp1.spike_detector_motor)
-            num_spikes_ext_R = popfunc.read_recent_spike_data(R_mnp2.spike_detector_motor)
-            R_fb.send_muscle_activation(num_spikes_flx_R, num_spikes_ext_R)
-            flx_1a_feedback_R, ext_1a_feedback_R, flx_1b_feedback_R, ext_1b_feedback_R, flx_11_feedback_R, ext_11_feedback_R = R_fb.receive_muscle_afferents()
-            
-            if nn.fb_rg_flx == 1:
-                nest.SetStatus(R_rg1.rg_flx_pg, {"rate": flx_1a_feedback_R})
-            if nn.fb_rg_ext == 1:
-                nest.SetStatus(R_rg2.rg_ext_pg, {"rate": ext_1b_feedback_R})
-            if nn.fb_v2b == 1:
-                nest.SetStatus(R_inh1.v2b_pg, {"rate": flx_1a_feedback_R})
-            if nn.fb_v1 == 1:
-                nest.SetStatus(R_inh2.v1_pg, {"rate": ext_1b_feedback_R})
-            if nn.fb_1a_flx == 1:
-                nest.SetStatus(R_V1a_1.v1a_1_pg, {"rate": ext_1b_feedback_R})
-            if nn.fb_1a_ext == 1:
-                nest.SetStatus(R_V1a_2.v1a_2_pg, {"rate": flx_1a_feedback_R})
-
-            print("t = " + str(nest.biological_time), end="\r")
+        if FEEDBACK_ON:
+            # Feedback needs an update every step, so keep the 1 ms loop.
+            for i in range(n_loop_steps):
+                nest.Simulate(step_ms)
+                apply_feedback()
+                print("t = " + str(nest.biological_time), end="\r")
+        else:
+            # Nothing happens between steps, so one Simulate call does the same work
+            # without ~10,000 start/stop cycles. (NEST gives identical spikes whether
+            # a run is split into chunks or not.)
+            nest.Simulate(n_loop_steps * step_ms)
 
         t_stop = time.perf_counter()
         print('Simulation completed. It took ', round(t_stop - t_start, 2), ' seconds.')
