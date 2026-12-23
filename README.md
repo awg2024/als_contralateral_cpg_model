@@ -1,5 +1,5 @@
 
-# Bilateral CPG Model Simulating the Asymmetric Spread of ALS 
+# Bilateral CPG Model Simulating the Asymmetric Spread of ALS (forked repo is in preparation for publication) 
 
 This repository contains a <b> spiking neural network (SNN) </b> implementation of a <b> bilateral central pattern generator (CPG) </b> model designed to simulate ipsilateral and commissural interneuron degeneration in ALS, extending the work of Strohmer et al. (2025).
 
