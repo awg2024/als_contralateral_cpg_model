@@ -21,4 +21,10 @@ Simulations and experiments can be initialised and executed using the bash scrip
 
 The output of the model is compared against biological kinematic data to ensure, we are reproducing biologically observed deficits. The github page used to analyse the kinematic data is linked below. 
 
-https://github.com/Allodi-Lab/AngusGray-V0d-Biological-scripts
+https://github.com/AngusGray-V0d-Biological-scripts
+
+The output of the model is also compared against RNAiscope of dorsal inhibitory interneurons, to see whether the predicted degeneration of IN are seen in a biological system. The following repo is the workflow that we utilised. 
+
+https://github.com/awg2024/HiPlexUp-V0d-Pipeline
+
+
