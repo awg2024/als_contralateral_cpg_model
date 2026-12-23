@@ -1,5 +1,5 @@
 
-# Bilateral CPG Model Simulating the Asymmetric Spread of ALS 
+# Bilateral CPG Model Simulating the Asymmetric Spread of ALS (forked repo is in preparation for publication) 
 
 This repository contains a <b> spiking neural network (SNN) </b> implementation of a <b> bilateral central pattern generator (CPG) </b> model designed to simulate ipsilateral and commissural interneuron degeneration in ALS, extending the work of Strohmer et al. (2025).
 
@@ -21,4 +21,10 @@ Simulations and experiments can be initialised and executed using the bash scrip
 
 The output of the model is compared against biological kinematic data to ensure, we are reproducing biologically observed deficits. The github page used to analyse the kinematic data is linked below. 
 
-https://github.com/Allodi-Lab/AngusGray-V0d-Biological-scripts
+https://github.com/awg2024/AngusGray-V0d-Biological-scripts
+
+The output of the model is also compared against RNAiscope of dorsal inhibitory interneurons, to see whether the predicted degeneration of IN are seen in a biological system. The following repo is the workflow that we utilised. 
+
+https://github.com/awg2024/HiPlexUp-V0d-Pipeline
+
+
