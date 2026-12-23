@@ -13,8 +13,8 @@ w_start : 1.25 # works in scales, so ... 0 = baseline
 w_end : 1.5  # w_end works in scale, so e.g., 5 = 500% of baseline 
 online_ramp_drive_experiment: 0  # Ramp drive scaling experiment 
 online_ramp_drive_targets: 
-  - "L_V0D.v0d_bursting" # Specified targets of the I_e drive manipualtion baseline(-100)
-  - "R_V0D.v0d_bursting"
+  - "L_V0D.v0d_tonic" # Specified targets of the I_e drive manipualtion baseline(-100)
+  - "R_V0D.v0d_tonic"
 d_start: -180 # specified drive params (pA)
 d_end:  -240 
 
@@ -33,8 +33,8 @@ online_stepwise_weight:
    - 'custom_v0d_rg_inh_L' # V0d contralateral weight specified
    - 'custom_v0d_rg_inh_R'
 online_stepwise_drive_targets:  #  what weight targets are wanting this stepwise experiment to effect?  
-   - "L_V3_Flx.v3_bursting" 
-   - "L_V3_Ext.v3_bursting"
+   - "L_V3_Flx.v3_tonic" 
+   - "L_V3_Ext.v3_tonic"
 
 
 

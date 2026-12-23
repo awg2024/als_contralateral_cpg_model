@@ -48,7 +48,7 @@ TEST_NAME = sys.argv[2]
 
 
 # ---------------------------------------------------------------------------
-# Feedback helper (used by every simulation loop below)
+# Feedback helper (used by every simulation loop below); (optimisation)
 # ---------------------------------------------------------------------------
 # Feedback only matters if at least one fb_* flag in the YAML is 1. When they are
 # all 0 (the current config), reading motor-neuron spikes every 1 ms changes nothing
@@ -164,11 +164,11 @@ if nn.remove_descending_drive==0: # with descending drive
     L_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='sensory_feedback')
     L_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='sensory_feedback')
 
+    # defining V0d and V3 tonic populations 
     L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='descending_inh_L', side='L') 
-    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_L, input_type='descending_inh_L', side='L') 
 
-    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L', side='L') 
-    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L', side='L')
+    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L', side='L') 
+    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_L', side='L')
     
 
 
@@ -183,11 +183,11 @@ elif nn.remove_descending_drive==1: # without descending drive
     L_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='none')
     L_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_L,input_type='none')
 
+    # defining V0d and V3 tonic populations 
     L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_L, input_type='none', side='L') 
-    L_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_L, input_type='none', side='L') 
 
-    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none', side='L') 
-    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none', side='L')
+    L_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none', side='L') 
+    L_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none', side='L')
     
 
 if nn.slow_syn_bias == 'flx':
@@ -347,12 +347,11 @@ if nn.remove_descending_drive==0:  # with descending drive
     R_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='sensory_feedback')
     R_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='sensory_feedback')
 
-    # create contralateral interneuron populations - BURSTING AND TONIC SUBTYPES 
+    # create contralateral interneuron populations (TONIC; V0d and V3) 
     R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='descending_inh_R', side='R') 
-    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_R, input_type='descending_inh_R', side='R') 
-
-    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R', side='R') 
-    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R', side='R') 
+  
+    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R', side='R') 
+    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='descending_exc_v3_R', side='R') 
 
 
 elif nn.remove_descending_drive==1: # without descending drive 
@@ -363,12 +362,11 @@ elif nn.remove_descending_drive==1: # without descending drive
     R_V1a_1.create_interneuron_population(pop_type='V1a_1',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='none')
     R_V1a_2.create_interneuron_population(pop_type='V1a_2',self_connection='none',firing_behavior='tonic',pop_size=nn.v1a_pop_size_R,input_type='none')
 
-       # create contralateral interneuron populations - BURSTING AND TONIC SUBTYPES 
+    # create contralateral interneuron populations (TONIC; V0d and V3)   
     R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='tonic', pop_size=nn.v0d_pop_size_R, input_type='none', side='R') 
-    R_V0D.create_commissural_population(pop_type='V0D', self_connection='none', firing_behavior='bursting', pop_size=nn.v0d_pop_size_R, input_type='none', side='R') 
 
-    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none', side='R') 
-    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='bursting', pop_size=nn.v3_pop_size, input_type='none', side='R') 
+    R_V3_Flx.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none', side='R') 
+    R_V3_Ext.create_commissural_population(pop_type='V3', self_connection='none', firing_behavior='tonic', pop_size=nn.v3_pop_size, input_type='none', side='R') 
 
 if nn.slow_syn_bias == 'flx':
     print('Slow synaptic dynamics applied to Flexor side only.')
@@ -395,14 +393,14 @@ if nn.low_locomotion_v3_left == 1:
     print("Creating connections for LEFT V3 - Low Locomotion")
     
     # flx-flx
-    conn.create_connections(L_rg1.rg_exc_bursting, L_V3_Flx.v3_bursting, 'custom_rg_v3_L')        # ipsilateral connection with the mnp1 
-    conn.create_connections(L_V3_Flx.v3_bursting, R_rg1.rg_exc_bursting, 'custom_v3_rg_L')   # custom_v3_rg_L Commissural conection 
+    conn.create_connections(L_rg1.rg_exc_bursting, L_V3_Flx.v3_tonic, 'custom_rg_v3_L')        # ipsilateral connection with the mnp1 
+    conn.create_connections(L_V3_Flx.v3_tonic, R_rg1.rg_exc_bursting, 'custom_v3_rg_L')   # custom_v3_rg_L Commissural conection 
 
     if nn.v3_connectivity_rg_ext == 1: 
         
         # ext-ext
-        conn.create_connections(L_rg2.rg_exc_bursting, L_V3_Ext.v3_bursting, 'custom_rg_v3_L')
-        conn.create_connections(L_V3_Ext.v3_bursting, R_rg2.rg_exc_bursting, 'custom_v3_rg_L') # custom_v3_rg_L
+        conn.create_connections(L_rg2.rg_exc_bursting, L_V3_Ext.v3_tonic, 'custom_rg_v3_L')
+        conn.create_connections(L_V3_Ext.v3_tonic, R_rg2.rg_exc_bursting, 'custom_v3_rg_L') # custom_v3_rg_L
         
 
 #Connect rg neurons to V2a excitatory interneuron populations
@@ -531,18 +529,18 @@ if nn.rgs_connected == 1:
         if nn.v3_connectivity_rg_flx == 1:  # FLEXOR FLAG 
                 
             # connection from rg flexor to v3 flexor ipsilaterally
-            conn.create_connections(L_rg1.rg_exc_bursting, L_V3_Flx.v3_bursting, 'custom_rg_v3_R')  # ipsilateral connection with the mnp1 
+            conn.create_connections(L_rg1.rg_exc_bursting, L_V3_Flx.v3_tonic, 'custom_rg_v3_R')  # ipsilateral connection with the mnp1 
         
             # connection from v3 flexor to left rg flexor contralaterally
-            conn.create_connections(L_V3_Flx.v3_bursting, R_rg1.rg_exc_bursting, 'custom_v3_rg_R')   # custom_v3_mnp_R Commissural conection 
+            conn.create_connections(L_V3_Flx.v3_tonic, R_rg1.rg_exc_bursting, 'custom_v3_rg_R')   # custom_v3_mnp_R Commissural conection 
         
         if nn.v3_connectivity_rg_ext == 1:  # EXTENSOR
         
             # connection from rg extensor to rg extensor ipsilaterally 
-            conn.create_connections(L_rg2.rg_exc_bursting, L_V3_Ext.v3_bursting, 'custom_rg_v3_R')
+            conn.create_connections(L_rg2.rg_exc_bursting, L_V3_Ext.v3_tonic, 'custom_rg_v3_R')
         
             # connection from V3 extensor to right rg extensor contrallaterally
-            conn.create_connections(L_V3_Ext.v3_bursting, R_rg2.rg_exc_bursting, 'custom_v3_rg_R')
+            conn.create_connections(L_V3_Ext.v3_tonic, R_rg2.rg_exc_bursting, 'custom_v3_rg_R')
     
     
     
@@ -864,10 +862,10 @@ if nn.rgs_connected == 1:
         )
 
         base_map = {  # dictionary of baseline drives for different targets
-            "L_V3_Flx.v3_bursting": nn.I_e_tonic_v3_L_mean,
-            "R_V3_Flx.v3_bursting": nn.I_e_tonic_v3_R_mean,
-            "L_V0D.v0d_bursting": nn.I_e_tonic_inh_L_mean,
-            "R_V0D.v0d_bursting": nn.I_e_tonic_inh_R_mean,
+            "L_V3_Flx.v3_tonic": nn.I_e_tonic_v3_L_mean,
+            "R_V3_Flx.v3_tonic": nn.I_e_tonic_v3_R_mean,
+            "L_V0D.v0d_tonic": nn.I_e_tonic_inh_L_mean,
+            "R_V0D.v0d_tonic": nn.I_e_tonic_inh_R_mean,
         }
 
         drive_targets = popfunc.resolve_targets_to_nc(
@@ -1072,10 +1070,10 @@ if nn.rgs_connected == 1:
             specified_weights = nn.online_stepwise_weight
      
         key_to_src_tgt = {
-        "custom_v0d_rg_inh_L": (L_V0D.v0d_bursting, R_rg1.rg_exc_bursting), # source, target ... 
-        "custom_v0d_rg_inh_R": (R_V0D.v0d_bursting, L_rg1.rg_exc_bursting),
-        "custom_v3_rg_R": (R_V3_Flx.v3_bursting, L_rg1.rg_exc_bursting),
-        "custom_v3_rg_L": (L_V3_Flx.v3_bursting, R_rg1.rg_exc_bursting),
+        "custom_v0d_rg_inh_L": (L_V0D.v0d_tonic, R_rg1.rg_exc_bursting), # source, target ... 
+        "custom_v0d_rg_inh_R": (R_V0D.v0d_tonic, L_rg1.rg_exc_bursting),
+        "custom_v3_rg_R": (R_V3_Flx.v3_tonic, L_rg1.rg_exc_bursting),
+        "custom_v3_rg_L": (L_V3_Flx.v3_tonic, R_rg1.rg_exc_bursting),
         # etc...
         }
 
