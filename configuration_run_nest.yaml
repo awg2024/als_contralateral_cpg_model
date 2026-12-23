@@ -89,10 +89,10 @@ low_locomotion_v0d_left: 1
 
 
 # ==== V3 COMMISSURAL ==== 
-low_locomotion_v3_left: 1
+low_locomotion_v3_left: 1 
 low_locomotion_v3_right: 1
 
-# Flag for rg_ext v3 
+v3_connectivity_rg_flx: 1 # 1=v3 rg_flx connected. 0 = v3 rg_flx NOT connected. 
 v3_connectivity_rg_ext: 0 # 1=v3 rg_ext connected. 0 = v3 rg_ext NOT connected. 
 
 

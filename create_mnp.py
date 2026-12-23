@@ -50,8 +50,8 @@ class mnp():
         #Create noise
         self.white_noise = nest.Create("noise_generator",netparams.noise_params_tonic)
         
-        #Create spike detectors (for recording spikes)
-        self.spike_detector_motor = nest.Create("spike_recorder",netparams.num_motor_neurons)
+        #Create spike detectors (for recording spikes); use len(self.motor_neuron_pop) for num recorders corresponds to neurons (helpful for asymmetric deg)
+        self.spike_detector_motor = nest.Create("spike_recorder", len(self.motor_neuron_pop))
         
            #Create multimeters (for recording membrane potential)
         self.mm_motor = nest.Create("multimeter",netparams.mm_params)

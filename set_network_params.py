@@ -30,11 +30,7 @@ class neural_network():
         self.args = args
 
         # --- handle days_after_onset from YAML ---
-        days_from_yaml = args.get("days_after_onset", 0)
-        if isinstance(days_from_yaml, list):
-            self.days = [int(d) for d in days_from_yaml]
-        else:
-            self.days = [int(days_from_yaml)]  # wrap single value in list
+        self.days = int(args.get("days_after_onset", 0))
 
         self.freq_test = int(args.get("freq_test", 1))
         self.bifurcation_test = args.get("bifurcation_test", "")
@@ -644,7 +640,7 @@ class neural_network():
 
                     attr_name = f"w_custom_v0d_rg_inh_{A}_mean"
                     baseline_v0d_strength = getattr(self, attr_name)
-                    setattr(self, attr_name, baseline_v0d_strength * 0.90)  # 10% loss in synaptic strength from V0d 
+                    setattr(self, attr_name, baseline_v0d_strength * 0.95)  # 5% loss in synaptic strength from V0d 
                     setattr(self, f"sparsity_custom_v0d_rg_inh_{A}", 0.08)  # V0d sparsity baseline 0.1275, reducing the sparsity
 
                 # V3 Commissural interneuron degeneration - ONE SIDE  
@@ -711,8 +707,6 @@ class neural_network():
                         setattr(self, f"sparsity_custom_v0d_rg_inh_{side}", 0.08)  # V0d sparsity baseline 0.1275, reducing the sparsity
                     
                     
-                            
-
                     # V3 Commissural interneuron degeneration - BOTH SIDES  
                     if args['v3_commissural_hyperexcitation'] == 1: 
                         attr_name = f"w_custom_v3_rg_{side}_mean"
@@ -1221,7 +1215,6 @@ class neural_network():
         self.low_locomotion_v3_right = args['low_locomotion_v3_right'] # v3 
         self.low_locomotion_v3_left = args['low_locomotion_v3_left'] 
     
-        
         # commissural degeneration params 
         self.v0d_degeneration_plot = args['v0d_degeneration_plot']
         self.asymmetric_onset = args['asymmetric_onset']
@@ -1235,8 +1228,8 @@ class neural_network():
         self.v3_commissural_hyperexcitation = args['v3_commissural_hyperexcitation']
 
         # v3 connectivity flag 
-        self.v3_connectivity_rg_ext = args["v3_connectivity_rg_ext"]
-        self.v3_connectivity_rg_flx = args["v3_connectivity_rg_flx"]
+        self.v3_connectivity_rg_ext = args["v3_connectivity_rg_ext"] # to have V3 extensor connectivity 
+        self.v3_connectivity_rg_flx = args["v3_connectivity_rg_flx"] # to have V3 flexor connectivity
 
         # online ramp params 
         self.w_start = args['w_start']

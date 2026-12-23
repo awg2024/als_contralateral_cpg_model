@@ -25,7 +25,7 @@ import matplotlib.ticker as mticker
 import matplotlib.pyplot as plt
 import matplotlib
 
-# NOTE: nest_start() is NOT called here. create_cpg.py already starts NEST; calling it
+# NOTE; nest_start() is NOT called here. create_cpg.py already starts NEST; calling it
 # again on import reset the kernel and reinstalled the NESTML module a second time.
 # nn and conn are passed into cpg_utils() as arguments.
 
@@ -64,6 +64,39 @@ def cpg_utils(nn,popfunc, conn,
 
     print("[DEBUG] Loaded cpg_data_utils from:", __file__)
     print(f"CPG UTILS {label} Started.")
+
+    # Actual motor neuron population sizes; for dynamic changes across asymmetric deg
+    n_mnp1 = len(mnp1.motor_neuron_pop)
+    n_mnp2 = len(mnp2.motor_neuron_pop)
+
+    n_contra_mnp1 = len(contra_mnp1.motor_neuron_pop)
+    n_contra_mnp2 = len(contra_mnp2.motor_neuron_pop)
+
+    # Actual V2a population sizes
+    n_v2a1 = len(exc1.exc_inter_tonic)
+    n_v2a2 = len(exc2.exc_inter_tonic)
+
+    n_contra_v2a1 = len(contra_exc1.exc_inter_tonic)
+    n_contra_v2a2 = len(contra_exc2.exc_inter_tonic)
+
+    # Actual commissural population sizes
+    n_v0d = len(V0d.v0d_tonic)
+    n_contra_v0d = len(V0d_contra.v0d_tonic)
+
+    # Other interneuron populations
+    n_v0c1 = len(V0c_1.v0c_tonic)
+    n_v0c2 = len(V0c_2.v0c_tonic)
+
+    n_v1a1 = len(V1a_1.interneuron_pop)
+    n_v1a2 = len(V1a_2.interneuron_pop)
+
+    n_rc1 = len(rc_1.interneuron_pop)
+    n_rc2 = len(rc_2.interneuron_pop)
+
+
+
+
+
 
     # Lazy folder creation — only create save dirs when we actually have output to write
     if nn.args.get("save_results", 0):
@@ -505,9 +538,10 @@ def cpg_utils(nn,popfunc, conn,
         # print(f"V0c1 flex freq: {v0c1_freq} and spike times: {v0c1_times}")
         # time.sleep(5)
 
-        v0d_freq, v0d_times = popfunc.calculate_interspike_frequency(nn.v0d_pop_size,spiketimes_V0d)
-        v3_F_freq, v3_times = popfunc.calculate_interspike_frequency(nn.v3_pop_size,spiketimes_V3_F)
-        v3_E_freq, v3_times = popfunc.calculate_interspike_frequency(nn.v3_pop_size,spiketimes_V3_E)
+        v0d_freq, v0d_times = popfunc.calculate_interspike_frequency(n_v0d,spiketimes_V0d)
+        v3_F_freq, v3_times = popfunc.calculate_interspike_frequency(,spiketimes_V3_F)
+        v3_E_freq, v3_times = popfunc.calculate_interspike_frequency(,spiketimes_V3_E)
+
         
         print(f"V0c (Flexor-Connected) (Ipsilateral): {np.nanmean([np.nanmean(f) for f in v0c1_freq]):.2f} Hz")
         print(f"V0c (Extensor-Connected) (Ipsilateral): {np.nanmean([np.nanmean(f) for f in v0c2_freq]):.2f} Hz")
@@ -516,9 +550,9 @@ def cpg_utils(nn,popfunc, conn,
         print(f"V3 (FLEXOR): {np.nanmean([np.nanmean(f) for f in v3_F_freq]):.2f} Hz")
         print(f"V3 (EXTENSOR): {np.nanmean([np.nanmean(f) for f in v3_E_freq]):.2f} Hz")
 
-        v0d_contra_freq, v0d_contra_times = popfunc.calculate_interspike_frequency(nn.v0d_pop_size, spiketimes_V0d_contra)
-        v3_F_contra_freq, v3_F_contra_times = popfunc.calculate_interspike_frequency(nn.v3_pop_size,spiketimes_V3_F_contra)
-        v3_E_contra_freq, v3_E_contra_times = popfunc.calculate_interspike_frequency(nn.v3_pop_size,spiketimes_V3_E_contra)
+        v0d_contra_freq, v0d_contra_times = popfunc.calculate_interspike_frequency(n_contra_v0d, spiketimes_V0d_contra)
+        v3_F_contra_freq, v3_F_contra_times = popfunc.calculate_interspike_frequency(,spiketimes_V3_F_contra)
+        v3_E_contra_freq, v3_E_contra_times = popfunc.calculate_interspike_frequency(,spiketimes_V3_E_contra)
 
         print(f"V0d (Contralateral): {np.nanmean([np.nanmean(f) for f in v0d_contra_freq]):.2f} Hz")
         print(f"V3 (FLEXOR) (Contralateral): {np.nanmean([np.nanmean(f) for f in v3_F_contra_freq]):.2f} Hz")
@@ -541,13 +575,12 @@ def cpg_utils(nn,popfunc, conn,
      
             print(f"V1 (contralateral): {np.nanmean([np.nanmean(f) for f in v1_contra_freq]):.2f} Hz")
 
-            # Motor neuron instantaneous spiking frequencies
+        # Motor neuron instantaneous spiking frequencies
         mnp1_freq, mnp1_times = popfunc.calculate_interspike_frequency(
-            nn.num_motor_neurons, spiketimes_mnp1
-        )
+            n_mnp1, spiketimes_mnp1)
+        
         mnp2_freq, mnp2_times = popfunc.calculate_interspike_frequency(
-            nn.num_motor_neurons, spiketimes_mnp2
-        )
+            n_mnp1, spiketimes_mnp2)
 
         print(f"Motor Neuron Pool (Ipsilateral) (Flexor): {np.nanmean([np.nanmean(f) for f in mnp1_freq]):.2f} Hz")
         print(f"Motor Neuron Pool (Ipsilateral) (Extensor): {np.nanmean([np.nanmean(f) for f in mnp2_freq]):.2f} Hz")
@@ -631,20 +664,18 @@ def cpg_utils(nn,popfunc, conn,
 
         if nn.low_locomotion_v0d_left and nn.low_locomotion_v0d_right: 
         
-            v0d_contra_convolved, _, v0d_contra_neuron_convolved = popfunc.convolve_spiking_activity(nn.v0d_pop_size, spiketimes_V0d_contra)
-            v0d_convolved, _, v0d_neuron_convolved = popfunc.convolve_spiking_activity(nn.v0d_pop_size,spiketimes_V0d)
+            v0d_contra_convolved, _, v0d_contra_neuron_convolved = popfunc.convolve_spiking_activity(n_contra_v0d, spiketimes_V0d_contra)
+            v0d_convolved, _, v0d_neuron_convolved = popfunc.convolve_spiking_activity(n_v0d,spiketimes_V0d)
 
         #Convolve spike data - MNPs
-        mnp1_convolved, convolved_time, _ = popfunc.convolve_spiking_activity(nn.num_motor_neurons,spiketimes_mnp1)
-        mnp2_convolved, _, _ = popfunc.convolve_spiking_activity(nn.num_motor_neurons,spiketimes_mnp2)
+        mnp1_convolved, convolved_time, _ = popfunc.convolve_spiking_activity(n_mnp1,spiketimes_mnp1)
+        mnp2_convolved, _, _ = popfunc.convolve_spiking_activity(n_mnp2,spiketimes_mnp2)
 
-        mnp1_convolved_contra, _, _ = popfunc.convolve_spiking_activity(nn.num_motor_neurons,spiketimes_contra_mnp1)
-        mnp2_convolved_contra, _, _ = popfunc.convolve_spiking_activity(nn.num_motor_neurons,spiketimes_contra_mnp2)
+        mnp1_convolved_contra, _, _ = popfunc.convolve_spiking_activity(n_contra_mnp1,spiketimes_contra_mnp1)
+        mnp2_convolved_contra, _, _ = popfunc.convolve_spiking_activity(n_contra_mnp2,spiketimes_contra_mnp2)
+
 
         # --- Convolve CONTRALATERAL RG populations (full symmetry to ipsilateral) ---
-
-
-
         rgexc1_bursting_freq_contra, _ = popfunc.calculate_interspike_frequency(nn.flx_exc_bursting_count, spiketimes_contra_rg_exc_burst1)
         rgexc2_bursting_freq_contra, _ = popfunc.calculate_interspike_frequency(nn.ext_exc_bursting_count, spiketimes_contra_rg_exc_burst2)
 
@@ -886,10 +917,10 @@ def cpg_utils(nn,popfunc, conn,
         )
 
         contra_mnp1_freq, contra_mnp1_times = popfunc.calculate_interspike_frequency(
-            nn.num_motor_neurons, spiketimes_contra_mnp1)
+            n_contra_mnp1, spiketimes_contra_mnp1)
 
         contra_mnp2_freq, contra_mnp2_times = popfunc.calculate_interspike_frequency(
-            nn.num_motor_neurons, spiketimes_contra_mnp2)
+            n_contra_mnp2, spiketimes_contra_mnp2)
 
         contra_rg1_conv_max = np.nanmax(contra_rg1_convolved)
         contra_rg2_conv_max = np.nanmax(contra_rg2_convolved)

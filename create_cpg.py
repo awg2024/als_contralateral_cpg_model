@@ -955,7 +955,7 @@ if nn.rgs_connected == 1:
                     L_V0D.spike_detector, nn.v0d_pop_size_L, t_step_start, t_step_end
                 )
                 R_v0d_out = popfunc.window_rates_from_spike_detector(
-                    R_V0D.spike_detector, nn.v0d_pop_size_L, t_step_start, t_step_end
+                    R_V0D.spike_detector, len(R_V0D.v0d_tonic), t_step_start, t_step_end
                 )
 
                 print(f"| LEFT V0D spikes={L_v0d_out['n_spikes']} LEFT V0D mean_hz={L_v0d_out['mean_hz']:.3f}")
@@ -1183,7 +1183,7 @@ if nn.rgs_connected == 1:
             # phase analysis 
             mnp1 = popfunc.window_rates_from_spike_detector(
             L_mnp1.spike_detector_motor,
-            nn.num_motor_neurons,
+            len(L_mnp1.motor_neuron_pop),
             t_step_start,
             t_step_end,
             return_spike_times=True
@@ -1193,7 +1193,7 @@ if nn.rgs_connected == 1:
 
             mnp2 = popfunc.window_rates_from_spike_detector(
                 R_mnp1.spike_detector_motor,
-                nn.num_motor_neurons,
+                len(R_mnp1.motor_neuron_pop),
                 t_step_start,
                 t_step_end,
                 return_spike_times=True
