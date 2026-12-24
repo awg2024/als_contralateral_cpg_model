@@ -242,6 +242,101 @@ def calculate_burst_duration_crossings(array1, array2):
     return avg_duration_flx, avg_duration_ext, avg_on_cycle_flx, avg_off_cycle_flx, avg_on_cycle_ext, avg_off_cycle_ext, avg_frequency_flx, avg_frequency_ext, avg_phase
 
 
+
+
+def calculate_cycle_phases(
+    reference,
+    comparison,
+    dt_ms=0.1,
+    min_peak_distance_ms=100.0,
+    min_peak_height=0.4,
+):
+
+    reference = np.asarray(reference, dtype=float)
+    comparison = np.asarray(comparison, dtype=float)
+
+    if reference.ndim != 1 or reference.shape != comparison.shape:
+        raise ValueError("Traces must be equal-length, one-dimensional arrays.")
+
+    if not (
+        np.isfinite(reference).all()
+        and np.isfinite(comparison).all()
+    ):
+        raise ValueError("Traces contain non-finite values.")
+
+    # A constant signal has no measurable oscillatory phase.
+    if np.ptp(reference) == 0 or np.ptp(comparison) == 0:
+        return np.array([])
+
+    reference = (
+        reference - reference.min()
+    ) / np.ptp(reference)
+
+    comparison = (
+        comparison - comparison.min()
+    ) / np.ptp(comparison)
+
+    min_distance = max(
+        1, round(min_peak_distance_ms / dt_ms)
+    )
+
+    reference_peaks, _ = find_peaks(
+        reference,
+        height=min_peak_height,
+        distance=min_distance,
+        prominence=0.1
+    )
+
+    comparison_peaks, _ = find_peaks(
+        comparison,
+        height=min_peak_height,
+        distance=min_distance,
+        prominence=0.1
+    )
+
+    phases = []
+
+    for start, end in zip(
+        reference_peaks[:-1],
+        reference_peaks[1:]
+    ):
+
+        period = end - start
+
+        pos = np.searchsorted(comparison_peaks, start)
+
+        candidates = comparison_peaks[
+            max(0, pos - 1):pos + 1
+        ]
+
+        if len(candidates) == 0:
+            continue
+
+        nearest = candidates[
+            np.argmin(np.abs(candidates - start))
+        ]
+
+        offset = nearest - start
+
+        # Exclude reference cycles without a nearby
+        # comparison peak.
+        if abs(offset) > period / 2 + 1:
+            continue
+
+        phase_deg = 360.0 * offset / period
+
+        # Fold onto 0–180 degrees.
+        phase_deg = abs(
+            (phase_deg + 180.0) % 360.0 - 180.0
+        )
+
+        phases.append(phase_deg)
+
+    return np.asarray(phases)
+
+
+
+
 def calculate_peak_to_peak_phase(spike_bins1, spike_bins2, min_peak_height, min_dist):
     
     pop1_peaks, pop1_properties = find_peaks(spike_bins1, height=min_peak_height, distance=min_dist, prominence=0.1)

@@ -1,65 +1,70 @@
+"""
+compare_metrics_across_timepoints_lr_rgmnp.py 
+
+This is the main evaluation script utilised in the contralateral_als modelling script, to analyse how trials and degeneration 
+parameters affects the network. This script will produce all plots utilised for panels and then also all metrics and statistical analysis 
+as well. 
+
+How to run the script!!
+> python compare_metrics_across_timepoints_lr_rgmnp.py /mnt/d/Users/ag399/Dissertation/ALS_modelling_contralateral/saved_simulations MNP P0_D1 P45_D1 P63_D1 P112_D1
+
+"""
+
 import os
 import csv
+import sys
+from pathlib import Path
+from collections import Counter
+
+import warnings 
 import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib.gridspec import GridSpec
-from scipy.stats import shapiro
-from scipy.stats import ttest_ind, kruskal, ttest_rel, wilcoxon, mannwhitneyu
-from scipy import stats
-import scikit_posthocs as sp
-import seaborn as sns
-import sys
-import plotly.graph_objects as go
-import plotly.subplots
-import plotly.io as pio
-import warnings
 import pandas as pd
-import re
-import sys
-from calculate_stability_metrics_all_trials import calculate_avg_peak, calculate_burst_duration_crossings, calculate_peak_to_peak_phase
-from scipy.signal import find_peaks
 import matplotlib
+
 matplotlib.use("Agg")
-from scipy.stats import mannwhitneyu
-from matplotlib.patches import Patch
+
 import matplotlib.pyplot as plt
-import time 
-from statsmodels.formula.api import mixedlm
 
-# How to run:
-# python compare_metrics_across_timepoints_lr_rgmnp.py /mnt/d/Users/ag399/Dissertation/ALS_modelling_contralateral/saved_simulations MNP P0_D1 P45_D1 P63_D1 P112_D1
+from matplotlib.gridspec import GridSpec
+from scipy.stats import shapiro, kruskal, wilcoxon
 
-DEBUG_SAVE = True
+import scikit_posthocs as sp
+
+from calculate_stability_metrics_all_trials import (
+    calculate_avg_peak,
+    calculate_burst_duration_crossings,
+    calculate_cycle_phases,
+)
+
+
 
 # Suppress all warnings
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 plt.rcParams['svg.fonttype'] = 'none'
 
-# =========================================
-# POPULATION SCHEMAS
-# =========================================
+# population schemas (different lookups for different populations we will analyse; default is MNP)
 POP_SCHEMAS = {
+
     "MNP": {
-        "type":                 "paired",
-        "files":                ["_output_mnp1.csv", "_output_mnp2.csv"],
-        "num_neurons":          150,
-        "has_phase":            True,
-        "min_peak_distance":    1000,
-        "burst_threshold":      0.4,
-        "burst_threshold_raw":  8.5,
-        "sampling_dt":          1.0,
-        "time_resolution":      0.1,
+        "files": [
+            "_output_mnp1.csv",
+            "_output_mnp2.csv"
+        ],
+        "min_peak_distance": 1000,
+        "burst_threshold": 0.4,
+        "burst_threshold_raw": 8.5,
+        "time_resolution": 0.1,
     },
+
     "RG": {
-        "type":                 "paired",
-        "files":                ["_output_rg1.csv", "_output_rg2.csv"],
-        "num_neurons":          200,
-        "has_phase":            True,
-        "min_peak_distance":    1000,
-        "burst_threshold":      0.4,
-        "burst_threshold_raw":  50,
-        "sampling_dt":          1.0,
-        "time_resolution":      0.1,
+        "files": [
+            "_output_rg1.csv",
+            "_output_rg2.csv"
+        ],
+        "min_peak_distance": 1000,
+        "burst_threshold": 0.4,
+        "burst_threshold_raw": 50,
+        "time_resolution": 0.1,
     },
 }
 
@@ -76,9 +81,7 @@ sanitycheck_parameters  = 0
 title_fontsize      = 24
 axis_label_fontsize = 20
 axis_line_thickness = 2
-scatter_color_global = ['blue', 'orange', 'white']
-group_spacing_global = 1.7
-pair_offset_global   = 0.3
+
 
 label_mapping = {
     "1_":  "",
@@ -135,182 +138,19 @@ def circular_cv(angles, degrees=True):
 
     return cv, R
 
-def load_bio_phase(systemic_path):
-    df = pd.read_csv(systemic_path)
-
-    bio_data = {
-        "healthy": df[(df["p_id"] == "p49") & (df["genotype"] == "WT")]["mean_phase_deg"].values,
-        "p49":     df[(df["p_id"] == "p49") & (df["genotype"] == "SOD1")]["mean_phase_deg"].values,
-        "p63":     df[(df["p_id"] == "p63") & (df["genotype"] == "SOD1")]["mean_phase_deg"].values,
-        "p112":    df[(df["p_id"] == "p112") & (df["genotype"] == "SOD1")]["mean_phase_deg"].values,
-    }
-
-    return bio_data
-
-def add_bio_comp_annotations(ax, positions, bio_data, comp_data, folders, pvals):
-    y_max = ax.get_ylim()[1]
-
-    idx = 0
-    for tp in ["p49", "p63", "p112"]:
-        p = pvals.get(tp, np.nan)
-
-        if np.isnan(p):
-            idx += 2
-            continue
-
-        x1 = positions[idx]
-        x2 = positions[idx + 1]
-
-        y = y_max * 0.9
-
-        ax.plot([x1, x1, x2, x2],
-                [y, y + 2, y + 2, y],
-                color='black')
-
-        if p < 0.001:
-            s = "***"
-        elif p < 0.01:
-            s = "**"
-        elif p < 0.05:
-            s = "*"
-        else:
-            s = "ns"
-
-        ax.text((x1 + x2) / 2, y + 3, s, ha='center')
-
-        idx += 2
-
-def compute_summary_table(bio_data, comp_data, folders):
-    rows = []
-
-    for tp in ["p49", "p63", "p112"]:
-        comp_tag = TIMEPOINT_MAP[tp]
-
-        comp_vals = []
-        for f in folders:
-            if comp_tag.lower() in f.lower():
-                comp_vals = comp_data.get(f, [])
-                break
-
-        bio_vals = np.array(bio_data.get(tp, []), dtype=float)
-        comp_vals = np.array(comp_vals, dtype=float)
-
-        def stats(x):
-            if len(x) == 0:
-                return np.nan, np.nan, np.nan
-            return np.mean(x), np.std(x, ddof=1), len(x)
-
-        bio_mean, bio_sd, bio_n = stats(bio_vals)
-        comp_mean, comp_sd, comp_n = stats(comp_vals)
-
-        rows.append({
-            "Timepoint": tp,
-            "Bio mean": bio_mean,
-            "Bio SD": bio_sd,
-            "Bio n": bio_n,
-            "Comp mean": comp_mean,
-            "Comp SD": comp_sd,
-            "Comp n": comp_n,
-        })
-
-    return pd.DataFrame(rows)
-
-
-def plot_bio_vs_comp(ax, bio_data, comp_data, folders):
-    positions = []
-    data = []
-    labels = []
-    colors = []
-
-    x = 0
-    width = 0.3
-
-    for tp in ["p49", "p63", "p112"]:
-        comp_tag = TIMEPOINT_MAP[tp]
-
-        comp_vals = []
-        for f in folders:
-            if comp_tag.lower() in f.lower():
-                comp_vals = comp_data.get(f, [])
-                break
-
-        bio_vals = bio_data.get(tp, [])
-
-        # positions
-        positions.extend([x - width, x + width])
-        data.extend([bio_vals, comp_vals])
-
-        labels.append(tp)
-        colors.extend(["#DD8452", "#55A868"])  # bio = orange, comp = green
-
-        x += 1.5
-
-    # boxplot
-    bp = ax.boxplot(data, positions=positions, widths=0.25, patch_artist=True)
-
-    for patch, c in zip(bp["boxes"], colors):
-        patch.set_facecolor(c)
-
-    # scatter
-    for d, pos, c in zip(data, positions, colors):
-        jitter = np.random.uniform(-0.05, 0.05, len(d))
-        ax.scatter(np.full(len(d), pos) + jitter, d,
-                   color=c, edgecolor='black', alpha=0.7)
-
-    # xticks (centered)
-    ax.set_xticks(np.arange(0, len(labels) * 1.5, 1.5))
-    ax.set_xticklabels(labels)
-
-    ax.set_ylabel("Inter-phase (°)")
-    ax.set_title("Biological vs Computational Phase")
-
-    df = compute_summary_table(bio_data, comp_data, folders)
-    print(df.round(2))
-
-    return positions
 
 
 
-def compute_bio_vs_comp(bio_data, comp_data, folders):
-    results = {}
-
-    for bio_tp, comp_tag in TIMEPOINT_MAP.items():
-        comp_vals = []
-        for f in folders:
-            if comp_tag.lower() in f.lower():
-                comp_vals = comp_data.get(f, [])
-                break
-
-        bio_vals = bio_data.get(bio_tp, [])
-
-        if len(bio_vals) > 1 and len(comp_vals) > 1:
-            _, p = mannwhitneyu(bio_vals, comp_vals, alternative="two-sided")
-        else:
-            p = np.nan
-
-        results[bio_tp] = p
-
-    return results
 
 
-def _collapse_to_bio_replicate(values, group_size=None):
-    """
-    Converts technical replicates → biological replicate means.
-    Assumes values are already grouped per animal/session.
-    """
 
-    values = np.array(values, dtype=float)
-    values = values[~np.isnan(values)]
 
-    if len(values) == 0:
-        return np.array([])
 
-    # OPTION A (best): if you know grouping exists externally
-    if group_size:
-        return np.mean(values.reshape(-1, group_size), axis=1)
 
-    # OPTION B (safe fallback): treat whole set as 1 biological replicate
-    return np.array([np.mean(values)])
+
+
+
+
 
 
 
@@ -365,17 +205,7 @@ def run_statistics_wilcoxon_flx_ext(extracted_values_dict, folders, stats_dir, s
 
     return results
 
-def _iqr_filter(values, k=2.5):
-    """Return values within k*IQR of the median. Safe for small n."""
-    if len(values) < 4:
-        return values
-    arr = np.array(values, dtype=float)
-    arr = arr[~np.isnan(arr)]
-    q1, q3 = np.percentile(arr, 25), np.percentile(arr, 75)
-    iqr = q3 - q1
-    if iqr < 1e-6:          # all values identical — no filtering needed
-        return arr.tolist()
-    return arr[(arr >= q1 - k * iqr) & (arr <= q3 + k * iqr)].tolist()
+
 
 def _section(title, width=80):
     print("\n" + "=" * width)
@@ -483,138 +313,124 @@ def _print_pvalue_table(side, folders, significance_results, metric_label_pairs,
 # ANALYSIS FUNCTIONS
 # =========================================
 
-def analyze_output(input_1, input_2, pop_type, y_line_bd, y_line_phase, min_dist, num_motor_neurons):
-    try:
-        pop_data1 = np.loadtxt(input_1, delimiter=',', dtype=float)
-        pop_data2 = np.loadtxt(input_2, delimiter=',', dtype=float)
 
-        avg_max_spike_rate_pop1, avg_max_spike_rate_pop2 = calculate_avg_peak(
-            pop_data1, pop_data2, y_line_phase, min_dist
+
+
+def analyze_output(
+    flx_file,
+    ext_file,
+    min_dist,
+    peak_threshold
+):
+
+    try:
+
+        flx = np.loadtxt(flx_file, delimiter=",", dtype=float)
+        ext = np.loadtxt(ext_file, delimiter=",", dtype=float)
+
+        if flx.ndim != 1 or ext.ndim != 1:
+            raise ValueError("Population traces must be one-dimensional.")
+
+        if len(flx) != len(ext):
+            raise ValueError("Flexor and extensor traces have different lengths.")
+
+        if not np.isfinite(flx).all() or not np.isfinite(ext).all():
+            raise ValueError("Population traces contain non-finite values.")
+
+        # Mean peak firing rates
+        max_fr_flx, max_fr_ext = calculate_avg_peak(
+            flx,
+            ext,
+            peak_threshold,
+            min_dist
         )
 
-        pop_data1 = [x / num_motor_neurons for x in pop_data1]
-        pop_data2 = [x / num_motor_neurons for x in pop_data2]
+        # Burst duration, firing rates and frequency
+        (
+            duration_flx,
+            duration_ext,
+            on_cycle_flx,
+            off_cycle_flx,
+            on_cycle_ext,
+            off_cycle_ext,
+            frequency_flx,
+            frequency_ext,
+            _
+        ) = calculate_burst_duration_crossings(flx, ext)
 
-        avg_duration_flx, avg_duration_ext, avg_on_cycle_flx, avg_off_cycle_flx, \
-            avg_on_cycle_ext, avg_off_cycle_ext, avg_frequency_flx, avg_frequency_ext, \
-            avg_phase = calculate_burst_duration_crossings(pop_data1, pop_data2)
-
-
-        # print(f"avg frequency flx: {avg_frequency_flx}")
-        # print(f"avg frequency ext: {avg_frequency_ext}")
-        # time.sleep(50)
-
-
-
-    except FileNotFoundError as e:
-        print(f"  [ERROR] File not found: {e}")
-        return (np.nan,) * 11
-    except Exception as e:
-        print(f"  [ERROR] Skipping trial: {e}")
-        return (np.nan,) * 11
-
-    return (
-        avg_max_spike_rate_pop1,
-        avg_max_spike_rate_pop2,
-        avg_on_cycle_flx,
-        avg_off_cycle_flx,
-        avg_on_cycle_ext,
-        avg_off_cycle_ext,
-        avg_frequency_flx,
-        avg_frequency_ext,
-        avg_duration_flx,
-        avg_duration_ext,
-        np.nan,   # col 10 — inter-phase placeholder
-    )
-
-def compute_intra_phase_per_cycle(flx_file, ext_file, pop_type):
-    """
-    Compute per-cycle intra-phase (flexor vs extensor) for one hemicord trial.
- 
-    Parameters
-    ----------
-    flx_file : str   path to _output_mnp1.csv  (flexor population)
-    ext_file : str   path to _output_mnp2.csv  (extensor population)
-    pop_type : str   key into POP_SCHEMAS
- 
-    Returns
-    -------
-    cycle_phases : list[float]
-        Per-cycle phase values in degrees (0–180).  Empty list on failure.
-    mean_phase   : float   circular mean of cycle_phases, or np.nan
-    """
-    schema    = POP_SCHEMAS[pop_type]
-    y_line    = schema["burst_threshold"]
-    min_dist  = schema["min_peak_distance"]
- 
-    try:
-        raw1 = np.loadtxt(flx_file, delimiter=',', dtype=float)
-        raw2 = np.loadtxt(ext_file, delimiter=',', dtype=float)
-    except Exception as e:
-        print(f"  [INTRA-PHASE LOAD ERROR] {e}")
-        return [], np.nan
- 
-    # Normalise to [0, 1]
-    def _norm(x):
-        lo, hi = x.min(), x.max()
-        return (x - lo) / (hi - lo + 1e-12)
- 
-    pop1 = _norm(raw1)
-    pop2 = _norm(raw2)
- 
-    try:
-        # calculate_peak_to_peak_phase returns:
-        #   phase_peak, phase_variance, coeff_variance,
-        #   freq1, freq2, pop1_peaks, pop2_peaks, cv_freq1, cv_freq2
-        (phase_peak, phase_variance, coeff_variance,
-         freq1, freq2, pop1_peaks, pop2_peaks,
-         cv_freq1, cv_freq2) = calculate_peak_to_peak_phase(
-            pop1, pop2, y_line, min_dist
+        return (
+            max_fr_flx,
+            max_fr_ext,
+            on_cycle_flx,
+            on_cycle_ext,
+            off_cycle_flx,
+            off_cycle_ext,
+            frequency_flx,
+            frequency_ext,
+            duration_flx,
+            duration_ext,
+            np.nan,
         )
-    except Exception as e:
-        print(f"  [INTRA-PHASE CALC ERROR] {e}")
-        return [], np.nan
- 
-    if len(pop1_peaks) < 2 or len(pop2_peaks) < 2:
-        return [], np.nan
- 
-    # ── Per-cycle phase values ───────────────────────────────────────────
-    # Pair each pop1 (flx) peak with the nearest following pop2 (ext) peak
-    # to get individual cycle phase estimates, then fold to 0-180°.
-    cycle_phases = []
-    pop2_arr = np.array(pop2_peaks)
- 
-    for p1 in pop1_peaks:
-        # nearest ext peak AFTER this flx peak
-        ahead = pop2_arr[pop2_arr > p1]
-        if len(ahead) == 0:
-            continue
-        dt_samples = ahead[0] - p1
-        # convert sample offset → fraction of cycle, then → degrees
-        # use average inter-flx-peak interval as cycle length estimate
-        if len(pop1_peaks) >= 2:
-            cycle_len = np.mean(np.diff(pop1_peaks))
-        else:
-            continue
-        if cycle_len < 1:
-            continue
-        phase_deg = (dt_samples / cycle_len) * 360.0
-        phase_deg = 360 - phase_deg if phase_deg > 180 else phase_deg
-        cycle_phases.append(float(phase_deg))
- 
-    if not cycle_phases:
-        return [], np.nan
- 
-        # Circular mean
-    rads      = np.deg2rad(cycle_phases)
-    mean_rad  = np.angle(np.mean(np.exp(1j * rads))) % (2 * np.pi)
-    mean_deg  = float(np.degrees(mean_rad))
-    mean_deg  = 360 - mean_deg if mean_deg > 180 else mean_deg
 
-    # Circular coefficient of variation
-    cv, R = circular_cv(cycle_phases, degrees=True)
+    except (OSError, ValueError) as e:
 
-    return cycle_phases, mean_deg, cv
+        print(f"[ERROR] Skipping trial: {e}")
+
+        return (np.nan,) * 11
+
+
+
+def compute_intra_phase_per_cycle(
+    flx_file,
+    ext_file,
+    pop_type
+):
+
+    schema = POP_SCHEMAS[pop_type]
+
+    try:
+
+        flx = np.loadtxt(flx_file, delimiter=",", dtype=float)
+        ext = np.loadtxt(ext_file, delimiter=",", dtype=float)
+
+        dt_ms = schema["time_resolution"]
+
+        cycle_phases = calculate_cycle_phases(
+            flx,
+            ext,
+            dt_ms=dt_ms,
+            min_peak_distance_ms=(
+                schema["min_peak_distance"] * dt_ms
+            ),
+            min_peak_height=schema["burst_threshold"]
+        )
+
+        if len(cycle_phases) == 0:
+            return [], np.nan, np.nan
+
+        mean_phase = float(
+            np.rad2deg(
+                np.angle(
+                    np.mean(
+                        np.exp(1j * np.deg2rad(cycle_phases))
+                    )
+                )
+            )
+        )
+
+        circular_sd, _ = circular_cv(
+            cycle_phases,
+            degrees=True
+        )
+
+        return cycle_phases.tolist(), mean_phase, circular_sd
+
+    except (OSError, ValueError) as e:
+
+        print(f"[INTRA-PHASE ERROR] {e}")
+
+        return [], np.nan, np.nan
+    
 
 def plot_intra_phase_hemicord(intra_phase_dict, folders, output_dir, pop_type, stats_dir):
     n_folders     = len(folders)
@@ -778,82 +594,118 @@ def plot_intra_phase_hemicord(intra_phase_dict, folders, output_dir, pop_type, s
     plt.close(fig)
  
 
-def compute_inter_phase(left_file_1, right_file_1, pop_type, y_line_phase, min_dist):
-    try:
-        left_data  = np.loadtxt(left_file_1,  delimiter=',', dtype=float)
-        right_data = np.loadtxt(right_file_1, delimiter=',', dtype=float)
 
-        left_norm  = (left_data  - left_data.min())  / (left_data.max()  - left_data.min()  + 1e-12)
-        right_norm = (right_data - right_data.min()) / (right_data.max() - right_data.min() + 1e-12)
+def compute_inter_phase(
+    left_file_1,
+    right_file_1,
+    pop_type,
+    y_line_phase,
+    min_dist
+):
 
-        phase_peak, phase_variance_peak, coeff_phase_variance_peak, \
-            freq1, freq2, pop1_peaks, pop2_peaks, cv_freq1, cv_freq2 = \
-            calculate_peak_to_peak_phase(left_norm, right_norm, y_line_phase, min_dist)
+    left_data = np.loadtxt(
+        left_file_1, delimiter=",", dtype=float
+    )
 
-        inter_phase = 360 - phase_peak if phase_peak > 180 else phase_peak
-        return inter_phase
+    right_data = np.loadtxt(
+        right_file_1, delimiter=",", dtype=float
+    )
 
-    except Exception as e:
-        print(f"  [INTER-PHASE ERROR] {e}")
+    dt_ms = POP_SCHEMAS[pop_type]["time_resolution"]
+
+    phases = calculate_cycle_phases(
+        left_data,
+        right_data,
+        dt_ms=dt_ms,
+        min_peak_distance_ms=min_dist * dt_ms,
+        min_peak_height=y_line_phase
+    )
+
+    if len(phases) == 0:
         return np.nan
 
+    mean_phase = np.angle(
+        np.mean(np.exp(1j * np.deg2rad(phases)))
+    )
 
-def analyze_individual_population(input_file, pop_type, y_line_bd=0.4, min_dist=1000, num_neurons=150):
-    try:
-        pop_data_raw = np.loadtxt(input_file, delimiter=',', dtype=float)
-        avg_max_rate_raw, _ = calculate_avg_peak(pop_data_raw, pop_data_raw, y_line_bd, min_dist)
-        avg_max_rate = avg_max_rate_raw / num_neurons
-        pop_data     = pop_data_raw / num_neurons
-        (avg_duration, _, avg_on_cycle, avg_off_cycle, _, _, avg_frequency, _) = \
-            calculate_burst_duration_crossings(pop_data, pop_data)
-    except Exception as e:
-        print(f"  [ERROR] Skipping {pop_type}: {e}")
-        return (np.nan,) * 11
-    return (avg_max_rate, np.nan, avg_on_cycle, avg_off_cycle,
-            np.nan, np.nan, avg_frequency, np.nan, avg_duration, np.nan, np.nan)
+    return float(np.rad2deg(mean_phase))
 
 
-def find_population_files(folder_containing_data, folder, pop_type, side):
-    import glob
-    pop_files         = POP_SCHEMAS[pop_type]["files"]
-    search_patterns   = [
-        os.path.join(folder_containing_data, folder, '**', f'{side}{fname}')
-        for fname in pop_files
-    ]
-    matched_files_all = [glob.glob(p, recursive=True) for p in search_patterns]
-    if not all(matched_files_all):
-        print(f"  [WARNING] Not all files found for {pop_type} | {folder} | {side}")
-        return []
+
+
+def find_population_files(
+    folder_containing_data,
+    folder,
+    pop_type,
+    side
+):
+
+    root = Path(folder_containing_data) / folder
+    suffixes = POP_SCHEMAS[pop_type]["files"]
+
     results = []
-    for files_set in zip(*matched_files_all):
-        trial_subfolder = os.path.relpath(
-            os.path.dirname(files_set[0]),
-            os.path.join(folder_containing_data, folder)
+
+    for first_file in sorted(
+        root.rglob(f"{side}{suffixes[0]}")
+    ):
+
+        trial_directory = first_file.parent
+
+        files = [
+            trial_directory / f"{side}{suffix}"
+            for suffix in suffixes
+        ]
+
+        if not all(file.is_file() for file in files):
+            print(f"[WARNING] Incomplete trial: {trial_directory}")
+            continue
+
+        trial_id = str(trial_directory.relative_to(root))
+
+        results.append(
+            ([str(file) for file in files], trial_id)
         )
-        results.append((list(files_set), trial_subfolder))
+
     return results
 
 
-def find_inter_phase_file_pairs(folder_containing_data, folder, pop_type):
-    import glob
-    pop_file_1    = POP_SCHEMAS[pop_type]["files"][0]
-    left_pattern  = os.path.join(folder_containing_data, folder, '**', f'LEFT{pop_file_1}')
-    right_pattern = os.path.join(folder_containing_data, folder, '**', f'RIGHT{pop_file_1}')
-    left_matches  = sorted(glob.glob(left_pattern,  recursive=True))
-    right_matches = sorted(glob.glob(right_pattern, recursive=True))
-    if not left_matches or not right_matches:
-        print(f"  [INTER-PHASE] No LEFT/RIGHT pairs found in {folder}")
-        return []
-    if len(left_matches) != len(right_matches):
-        print(f"  [INTER-PHASE WARNING] Unequal LEFT/RIGHT counts in {folder}")
+
+
+def find_inter_phase_file_pairs(
+    folder_containing_data,
+    folder,
+    pop_type
+):
+
+    root = Path(folder_containing_data) / folder
+    suffix = POP_SCHEMAS[pop_type]["files"][0]
+
     results = []
-    for left_f, right_f in zip(left_matches, right_matches):
-        trial_subfolder = os.path.relpath(
-            os.path.dirname(left_f),
-            os.path.join(folder_containing_data, folder)
+
+    for left_file in sorted(
+        root.rglob(f"LEFT{suffix}")
+    ):
+
+        right_file = (
+            left_file.parent / f"RIGHT{suffix}"
         )
-        results.append((left_f, right_f, trial_subfolder))
+
+        if not right_file.is_file():
+            print(f"[WARNING] Missing right trace: {left_file}")
+            continue
+
+        trial_id = str(
+            left_file.parent.relative_to(root)
+        )
+
+        results.append(
+            (str(left_file), str(right_file), trial_id)
+        )
+
     return results
+
+
+
 
 
 def remove_outliers(trial_type, data_array, stats_dir):
@@ -920,9 +772,6 @@ def remove_outliers(trial_type, data_array, stats_dir):
     return filtered_data
 
 
-def cohens_d(x, y):
-    return (np.mean(x) - np.mean(y)) / np.sqrt((np.var(x) + np.var(y)) / 2)
-
 
 # =========================================
 # STATISTICS
@@ -945,7 +794,7 @@ def run_statistics(extracted_values_dict, folders, stats_dir, side):
     ]
 
     if len(groups) == 2 and compare_to_healthy == 1:
-        for i in range(groups[0].shape[1]):
+        for i in range(10):
             try:
                 stat, p_val = wilcoxon(groups[0][:, i], groups[1][:, i])
             except Exception:
@@ -953,16 +802,16 @@ def run_statistics(extracted_values_dict, folders, stats_dir, side):
             healthy_comparison_results.append(p_val)
 
     elif len(groups) > 2:
-        for i in range(groups[0].shape[1]):
+        for i in range(10):
             data_for_dunn = [group[:, i] for group in groups]
 
-            # ── Kruskal-Wallis ──────────────────────────────────────────
+            # kruskal wallis 
             try:
                 H, p_kw = kruskal(*data_for_dunn)
             except Exception:
                 H, p_kw = np.nan, np.nan
             kruskal_results[METRIC_COLUMN_LABELS[i]] = {"H": H, "p": p_kw}
-            # ────────────────────────────────────────────────────────────
+        
 
             dunn_results  = sp.posthoc_dunn(data_for_dunn, p_adjust='bonferroni')
             dunn_results  = dunn_results.map(lambda x: f"{x:.2e}")
@@ -973,13 +822,13 @@ def run_statistics(extracted_values_dict, folders, stats_dir, side):
         csv_path = os.path.join(stats_dir, f"statistical_comparison_{side}_{compare_trials}.csv")
         with open(csv_path, mode='w', newline='') as file:
             writer = csv.writer(file)
-            # ── Write KW results at top of CSV ──────────────────────────
+            # Write KW results at top of CSV 
             writer.writerow(["Kruskal-Wallis results"])
             writer.writerow(["Metric", "H-statistic", "p-value"])
             for metric_name, kw in kruskal_results.items():
                 writer.writerow([metric_name, f"{kw['H']:.4f}", f"{kw['p']:.4e}"])
             writer.writerow([])
-            # ────────────────────────────────────────────────────────────
+        
             for test_name, df in all_results.items():
                 writer.writerow([f"Dunn's test results for {test_name}"])
                 writer.writerow([''] + list(df.columns))
@@ -990,47 +839,6 @@ def run_statistics(extracted_values_dict, folders, stats_dir, side):
     return all_results, healthy_comparison_results, kruskal_results   # ← return kruskal too
 
 
-
-
-
-
-def run_statistics_flx_ext(extracted_values_dict, folders, stats_dir, side, compare_trials):
-    results      = [np.nan] * 5
-    metric_pairs = [
-        (0, 1, "Avg Max Neuron Firing Rate"),
-        (2, 3, "Avg On-Cycle Neuron Firing Rate"),
-        (4, 5, "Avg Off-Cycle Neuron Firing Rate"),
-        (6, 7, "Freq"),
-        (8, 9, "Burst Duration")
-    ]
-    rows = []
-    for idx, (flx_idx, ext_idx, metric_name) in enumerate(metric_pairs):
-        flx_vals, ext_vals = [], []
-        for folder in folders:
-            if folder not in extracted_values_dict:
-                continue
-            for row in extracted_values_dict[folder]:
-                if np.isfinite(row[flx_idx]):
-                    flx_vals.append(row[flx_idx])
-                if np.isfinite(row[ext_idx]):
-                    ext_vals.append(row[ext_idx])
-        if len(flx_vals) < 2 or len(ext_vals) < 2:
-            rows.append([metric_name, np.nan])
-            continue
-        try:
-            _, p         = mannwhitneyu(flx_vals, ext_vals, alternative='two-sided')
-            results[idx] = p
-            rows.append([metric_name, p])
-        except Exception:
-            rows.append([metric_name, np.nan])
-
-    try:
-        os.makedirs(stats_dir, exist_ok=True)
-        csv_path = os.path.join(stats_dir, f"statistical_comparison_flx_ext_{side}_{compare_trials}.csv")
-        pd.DataFrame(rows, columns=["Metric", "p_value"]).to_csv(csv_path, index=False)
-    except Exception:
-        pass
-    return results
 
 
 def run_statistics_inter_phase(extracted_values_inter, folders, stats_dir, pop_type):
@@ -1080,10 +888,10 @@ def run_statistics_inter_phase(extracted_values_inter, folders, stats_dir, pop_t
 
     return result, kw_H, kw_p
 
-# =========================================
-# SIGNIFICANCE ANNOTATION HELPERS
-# =========================================
 
+
+
+# helper functions for annotating significance on the plots 
 def annotate_significance(ax, cv_data_flx, cv_data_ext, xtick_positions, metric_indices,
                           significance_results, significance_levels, pairs_to_compare,
                           metric_ymax, folders):
@@ -1099,9 +907,18 @@ def annotate_significance(ax, cv_data_flx, cv_data_ext, xtick_positions, metric_
     if metric_flx not in significance_results or metric_ext not in significance_results:
         return
 
-    buffer       = 0.2 * metric_ymax
-    global_y_max = metric_ymax + buffer
-    ax.set_ylim([0, global_y_max + buffer])
+    all_values = [value
+        for group in cv_data_flx + cv_data_ext
+        for value in group
+        if np.isfinite(value)]
+
+    data_max = max(all_values, default=1.0)
+    base_max = max(data_max, metric_ymax)
+
+    buffer = 0.15 * base_max
+    global_y_max = base_max + buffer
+
+    ax.set_ylim(0, global_y_max + buffer)
 
     for (i, j) in pairs_to_compare:
         try:
@@ -1158,67 +975,86 @@ def annotate_inter_phase_significance(ax, cv_data, xtick_positions,
             ax.text(x2, y_max + 0.05, sig, ha='center', va='bottom', color='black')
 
 
-def annotate_significance_flx_ext(ax, cv_data_flx, cv_data_ext, xtick_positions,
-                                  metric_indices, significance_results,
-                                  significance_levels, metric_ymax):
-    if significance_results is None:
-        return
-    if not isinstance(significance_results, (list, tuple, np.ndarray)):
-        return
-    if metric_indices is None or len(metric_indices) < 2:
-        return
+def annotate_significance_flx_ext(
+    ax,
+    cv_data_flx,
+    cv_data_ext,
+    xtick_positions,
+    metric_indices,
+    significance_results,
+    significance_levels,
+    metric_ymax,
+    folders
+):
 
-    metric_pair_to_result_index = {
-        (0, 1): 0, (2, 3): 1, (4, 5): 2, (6, 7): 3, (8, 9): 4
+    metric_names = {
+        (0, 1): "Max Firing Rate",
+        (2, 3): "On-Cycle Firing Rate",
+        (4, 5): "Off-Cycle Firing Rate",
+        (6, 7): "Frequency",
+        (8, 9): "Burst Duration"
     }
-    metric_pair = tuple(metric_indices)
-    if metric_pair not in metric_pair_to_result_index:
-        return
-    index = metric_pair_to_result_index[metric_pair]
-    if index >= len(significance_results):
-        return
-    p_value = significance_results[index]
-    if p_value is None or (isinstance(p_value, float) and np.isnan(p_value)):
+
+    metric_name = metric_names.get(tuple(metric_indices))
+
+    if metric_name is None or not significance_results:
         return
 
-    buffer       = 0.2 * metric_ymax
-    global_y_max = metric_ymax + buffer
-    ax.set_ylim([0, global_y_max + buffer])
-    sig = next((s for t, s in significance_levels.items() if p_value <= float(t)),
-               f"{p_value:.3f}")
-    x1, x2 = xtick_positions[0], xtick_positions[1]
-    ax.plot([x1, x1, x2, x2],
-            [global_y_max, global_y_max + 0.05, global_y_max + 0.05, global_y_max],
-            color='black')
-    ax.text((x1 + x2) / 2, global_y_max + 0.08, sig,
-            ha='center', va='bottom', color='black')
+    group_values = [
+        value
+        for group in cv_data_flx + cv_data_ext
+        for value in group
+        if np.isfinite(value)
+    ]
 
+    data_max = max(group_values, default=1.0)
+    base_max = max(data_max, metric_ymax)
 
-# =========================================
-# FREQUENCY ZOOM HELPER
-# Must be called AFTER all annotations since annotations call set_ylim internally.
-# =========================================
+    bracket_y = base_max * 1.10
+    bracket_height = base_max * 0.025
 
-def _apply_freq_zoom(ax, metric_title, metric_indices, extracted_values_dict, folders):
-    """
-    Zoom the frequency panel y-axis tightly around the actual data.
-    Called as the very last step inside plot_metric so nothing overwrites it.
-    """
-    if metric_title != "Frequency":
-        return
-    freq_vals = []
-    for folder in folders:
-        for row in extracted_values_dict.get(folder, []):
-            for col_idx in metric_indices:
-                v = row[col_idx]
-                if not np.isnan(v):
-                    freq_vals.append(v)
-    if not freq_vals:
-        return
-    lo = np.percentile(freq_vals, 5)
-    hi = np.percentile(freq_vals, 95)
-    margin = max((hi - lo) * 0.20, 0.05)   # 15% of spread, min 0.05 Hz
-    ax.set_ylim(lo - margin, hi + margin)
+    ax.set_ylim(0, base_max * 1.30)
+
+    for i, folder in enumerate(folders):
+
+        p = significance_results.get(
+            folder, {}
+        ).get(metric_name, np.nan)
+
+        if not np.isfinite(p):
+            continue
+
+        label = next(
+            (
+                symbol
+                for threshold, symbol in significance_levels.items()
+                if p <= float(threshold)
+            ),
+            "ns"
+        )
+
+        x1 = xtick_positions[i * 2]
+        x2 = xtick_positions[i * 2 + 1]
+
+        ax.plot(
+            [x1, x1, x2, x2],
+            [
+                bracket_y,
+                bracket_y + bracket_height,
+                bracket_y + bracket_height,
+                bracket_y
+            ],
+            color="black"
+        )
+
+        ax.text(
+            (x1 + x2) / 2,
+            bracket_y + bracket_height,
+            label,
+            ha="center",
+            va="bottom"
+        )
+
 
 
 def plot_metric(ax, title, ylabel, metric_ymax, metric_indices, folders, extracted_values_dict,
@@ -1239,19 +1075,8 @@ def plot_metric(ax, title, ylabel, metric_ymax, metric_indices, folders, extract
             if not np.isnan(t[metric_indices[1]])
         ]
 
-        if title == "Frequency":
-            print(f"{folder} RAW MAX FLX:", max(raw_flx) if raw_flx else None)
-            print(f"{folder} RAW MAX EXT:", max(raw_ext) if raw_ext else None)
-
-            MAX_FREQ = 3.5
-            MIN_FREQ = 2.0
-            raw_flx = [v for v in raw_flx if MIN_FREQ <= v < MAX_FREQ]
-            raw_ext = [v for v in raw_ext if MIN_FREQ <= v < MAX_FREQ]
-            folder_flx_data = _iqr_filter(raw_flx, k=1.5)
-            folder_ext_data = _iqr_filter(raw_ext, k=1.5)
-        else:
-            folder_flx_data = raw_flx
-            folder_ext_data = raw_ext
+        folder_flx_data = raw_flx
+        folder_ext_data = raw_ext
 
         cv_data_flx.append(folder_flx_data)
         cv_data_ext.append(folder_ext_data)
@@ -1299,7 +1124,7 @@ def plot_metric(ax, title, ylabel, metric_ymax, metric_indices, folders, extract
             zorder=3,
         )
 
-    # ── Axes formatting ───────────────────────────────────────────────────
+    # axes formatting 
     ax.set_title(title, fontsize=title_fontsize)
     ax.set_ylabel(ylabel, fontsize=axis_label_fontsize)
     
@@ -1315,23 +1140,26 @@ def plot_metric(ax, title, ylabel, metric_ymax, metric_indices, folders, extract
     for axis in ['top', 'bottom', 'left', 'right']:
         ax.spines[axis].set_linewidth(axis_line_thickness)
 
-    # ── Significance annotations ──────────────────────────────────────────
+    # significance annotations 
     if (annotation_type == 'timepoint' and len(folders) > 2) or \
        (annotation_type == 'timepoint' and compare_to_healthy == 1):
         annotate_significance(ax, cv_data_flx, cv_data_ext, xtick_positions, metric_indices,
                               significance_results, significance_levels, pairs_to_compare,
                               metric_ymax, folders)
-    elif annotation_type == 'flx_ext':
-        annotate_significance_flx_ext(ax, cv_data_flx, cv_data_ext, xtick_positions,
-                                      metric_indices, significance_results,
-                                      significance_levels, metric_ymax)
+    
+    elif annotation_type == "flx_ext":
 
-    # ── Frequency zoom (must be last — annotations call set_ylim internally) ──
-    if title == "Frequency":
-        _apply_freq_zoom(ax, title, metric_indices, extracted_values_dict, folders)
-
-
-
+        annotate_significance_flx_ext(
+            ax,
+            cv_data_flx,
+            cv_data_ext,
+            xtick_positions,
+            metric_indices,
+            significance_results,
+            significance_levels,
+            metric_ymax,
+            folders
+        )
 
 
 def plot_inter_phase_metric(ax, title, ylabel, metric_ymax, folders,
@@ -1403,6 +1231,31 @@ def summarize_metrics(extracted_values_dict, folders, side, stats_dir):
     print(f"  Saved summary stats → {csv_path}")
 
 
+def save_figure(fig, output_path, svg=False):
+
+    if svg:
+
+        fig.savefig(
+            output_path,
+            format="svg",
+            bbox_inches="tight",
+            transparent=True
+        )
+
+    else:
+
+        fig.savefig(
+            output_path,
+            dpi=300,
+            bbox_inches="tight"
+        )
+
+    plt.close(fig)
+
+    print(f"Saved {output_path}")
+
+
+
 def plot_single_metric(folders, extracted_values_dict, side, metric_index, metric_name,
                        ylabel, ymax, output_dir, pop_type):
     fig, ax    = plt.subplots(figsize=(10, 6))
@@ -1449,17 +1302,12 @@ def plot_single_inter_phase(folders, extracted_values_inter, output_dir, pop_typ
     out_path_png = os.path.join(output_dir, f"{pop_type}_inter_phase.png")
     out_path_svg = os.path.join(output_dir, f"{pop_type}_inter_phase.svg")
     
-    if save_as_svg == 1: 
-        
-        plt.savefig(out_path_svg, format='svg', bbox_inches='tight', transparent=True)
-        plt.close()
-        print(f"Saved Collective Figure 1 {out_path_svg} as SVG")
-    
-    elif save_as_svg == 0: 
-
-        plt.savefig(out_path_png, dpi=300, bbox_inches='tight')
-        plt.close()
-        print(f"Saved Collective Figure 1 {out_path_png} as PNG")
+    output_path = (out_path_svg if save_as_svg == 1 else out_path_png)
+            
+    save_figure(fig,
+                    output_path,
+                    svg=(save_as_svg == 1)
+                )
         
     rows = []
     for folder in folders:
@@ -1509,52 +1357,7 @@ def sanity_check_single_trace(file_paths, pop_type):
     plt.show()
 
 
-# =========================================
-# EXAMPLE TRACE HELPERS
-# =========================================
-
-def _load_first_trial_trace(folder_containing_data, folder, pop_type, side):
-    import glob
-    schema    = POP_SCHEMAS[pop_type]
-    pop_files = schema["files"]
-    patterns  = [os.path.join(folder_containing_data, folder, '**', f'{side}{f}')
-                 for f in pop_files]
-    matched   = [sorted(glob.glob(p, recursive=True)) for p in patterns]
-    if not all(matched):
-        return None, None, schema["num_neurons"]
-    try:
-        d1  = np.loadtxt(matched[0][0], delimiter=',', dtype=float)
-        d2  = np.loadtxt(matched[1][0], delimiter=',', dtype=float)
-        d1n = (d1 - d1.min()) / (d1.max() - d1.min() + 1e-12)
-        d2n = (d2 - d2.min()) / (d2.max() - d2.min() + 1e-12)
-        return d1n, d2n, schema["num_neurons"]
-    except Exception as e:
-        print(f"  [TRACE LOAD ERROR] {folder} {side}: {e}")
-        return None, None, schema["num_neurons"]
-
-
-def _plot_example_trace(ax, d1, d2, title, schema, pop_type, side):
-    t_s   = np.arange(len(d1)) * schema["sampling_dt"] / 1000.0
-    stem1 = os.path.splitext(schema.get("files", ["pop1", "pop2"])[0])[0].lstrip('_').upper()
-    stem2 = os.path.splitext(schema.get("files", ["pop1", "pop2"])[1])[0].lstrip('_').upper()
-    ax.plot(t_s, d1, color='royalblue',  linewidth=1.0, label=stem1, alpha=0.85)
-    ax.plot(t_s, d2, color='darkorange', linewidth=1.0, label=stem2, alpha=0.85)
-    ax.axhline(schema["burst_threshold"], color='red', linewidth=0.8,
-               linestyle='--', label='Threshold', alpha=0.7)
-    ax.set_title(title, fontsize=9, fontweight='normal')
-    ax.set_xlabel("Time (s)", fontsize=7)
-    ax.set_ylabel("Norm. activity", fontsize=7)
-    ax.tick_params(axis='both', labelsize=6, length=2)
-    ax.legend(fontsize=5, loc='upper right', framealpha=0.5)
-    ax.set_ylim(-0.05, 1.15)
-    for sp in ax.spines.values():
-        sp.set_linewidth(0.8)
-
-
-# =========================================
-# OUTPUT DIRECTORY HELPERS
-# =========================================
-
+# ouptut dir helper functiosn 
 def get_side_output_dirs(base_dir, pop_type, side):
     base  = os.path.join(base_dir, "MULTI-SEED-ANALYSIS", pop_type, side)
     plots = os.path.join(base, "plots")
@@ -1573,94 +1376,111 @@ def get_inter_phase_output_dirs(base_dir, pop_type):
     return plots, stats
 
 
-# =========================================
-# COMBINED DISPERSION PLOT
-# =========================================
 
-def plot_comparison_cv_with_dispersion(folders, extracted_values_dict, significance_results,
-                                       output_dir, side, pop_type,
-                                       stats_dir, compare_trials,
-                                       extracted_values_inter=None,
-                                       inter_phase_significance=None):
-    if output_dir is None:
-        raise RuntimeError("output_dir must be provided")
 
-    scatter_color       = ['blue', 'orange', 'black']
-    group_spacing       = 1.7
-    pair_offset         = 0.3
-    significance_levels = {'0.001': '***', '0.01': '**', '0.05': '*'}
-    pairs_to_compare    = [(0, i) for i in range(1, len(folders))]
+# combined dispersion plot 
+def plot_comparison_cv_with_dispersion(
+    folders,
+    extracted_values_dict,
+    significance_results,
+    output_dir,
+    side,
+    pop_type,
+    wilcoxon_flx_ext,
+    extracted_values_inter=None,
+    inter_phase_significance=None
+):
 
-    metrics = [
-        {"title": "Avg Max Neuron Firing Rate",       "ylabel": "Neuron Firing Rate", "metric_ymax": 150, "metric_indices": [0, 1]},
-        {"title": "Avg On-Cycle Neuron Firing Rate",  "ylabel": "Neuron Firing Rate", "metric_ymax": 150, "metric_indices": [2, 3]},
-        {"title": "Avg Off-Cycle Neuron Firing Rate", "ylabel": "Neuron Firing Rate", "metric_ymax": 150, "metric_indices": [4, 5]},
-        {"title": "Frequency",                        "ylabel": "Freq (Hz)",          "metric_ymax": 3.5, "metric_indices": [6, 7]},
-        {"title": "Burst Duration",                   "ylabel": "Time (ms)",          "metric_ymax": 350, "metric_indices": [8, 9]},
+    scatter_color = ["blue", "orange", "black"]
+    group_spacing = 1.7
+    pair_offset = 0.3
+
+    significance_levels = {
+        "0.001": "***",
+        "0.01": "**",
+        "0.05": "*"
+    }
+
+    pairs_to_compare = [
+        (0, i) for i in range(1, len(folders))
     ]
 
-    # ---- Figure 1: significance across timepoints ----
-    fig, axes = plt.subplots(2, 3, figsize=(24, 18))
-    axes      = axes.flatten()
-    for i, metric in enumerate(metrics):
-        plot_metric(
-            ax=axes[i], title=metric["title"], ylabel=metric["ylabel"],
-            metric_ymax=metric["metric_ymax"], metric_indices=metric["metric_indices"],
-            folders=folders, extracted_values_dict=extracted_values_dict,
-            scatter_color=scatter_color, group_spacing=group_spacing, pair_offset=pair_offset,
-            significance_results=significance_results, significance_levels=significance_levels,
-            pairs_to_compare=pairs_to_compare, annotation_type='timepoint',
-        )
-    if extracted_values_inter is not None:
-        plot_inter_phase_metric(
-            ax=axes[5], title="", ylabel="", metric_ymax=200, folders=folders,
-            extracted_values_inter=extracted_values_inter, scatter_color=scatter_color,
-            group_spacing=group_spacing, inter_phase_significance=inter_phase_significance,
-            significance_levels=significance_levels, pairs_to_compare=pairs_to_compare,
-            annotation_type='timepoint', pop_type=pop_type,
-        )
-    else:
-        axes[5].set_visible(False)
-    out_path = os.path.join(output_dir, f"{side}_combined_metrics_1_{pop_type}.png")
-    plt.tight_layout()
-    plt.savefig(out_path, dpi=300)
-    plt.close()
+    metrics = [
+        ("Avg Max Neuron Firing Rate", "Neuron Firing Rate", 150, [0, 1]),
+        ("Avg On-Cycle Neuron Firing Rate", "Neuron Firing Rate", 150, [2, 3]),
+        ("Avg Off-Cycle Neuron Firing Rate", "Neuron Firing Rate", 150, [4, 5]),
+        ("Frequency", "Freq (Hz)", 3.5, [6, 7]),
+        ("Burst Duration", "Time (ms)", 350, [8, 9]),
+    ]
 
-    # ---- Figure 2: Flx vs Ext significance ----
-    significance_results_flx_ext = run_statistics_flx_ext(
-        extracted_values_dict, folders, stats_dir, side, compare_trials
-    )
-    fig, axes = plt.subplots(2, 3, figsize=(24, 18))
-    axes      = axes.flatten()
-    for i, metric in enumerate(metrics):
-        plot_metric(
-            ax=axes[i], title=metric["title"], ylabel=metric["ylabel"],
-            metric_ymax=metric["metric_ymax"], metric_indices=metric["metric_indices"],
-            folders=folders, extracted_values_dict=extracted_values_dict,
-            scatter_color=scatter_color, group_spacing=group_spacing, pair_offset=pair_offset,
-            significance_results=significance_results_flx_ext, significance_levels=significance_levels,
-            pairs_to_compare=pairs_to_compare, annotation_type='flx_ext',
+    figure_configs = [
+        (1, significance_results, "timepoint"),
+        (2, wilcoxon_flx_ext, "flx_ext")
+    ]
+
+    for figure_number, stats_results, annotation_type in figure_configs:
+
+        fig, axes = plt.subplots(
+            2, 3, figsize=(24, 18)
         )
-    if extracted_values_inter is not None:
-        plot_inter_phase_metric(
-            ax=axes[5], title="", ylabel="", metric_ymax=200, folders=folders,
-            extracted_values_inter=extracted_values_inter, scatter_color=scatter_color,
-            group_spacing=group_spacing, inter_phase_significance=inter_phase_significance,
-            significance_levels=significance_levels, pairs_to_compare=pairs_to_compare,
-            annotation_type='timepoint', pop_type=pop_type,
+
+        axes = axes.flatten()
+
+        for i, (title, ylabel, ymax, indices) in enumerate(metrics):
+
+            plot_metric(
+                ax=axes[i],
+                title=title,
+                ylabel=ylabel,
+                metric_ymax=ymax,
+                metric_indices=indices,
+                folders=folders,
+                extracted_values_dict=extracted_values_dict,
+                scatter_color=scatter_color,
+                group_spacing=group_spacing,
+                pair_offset=pair_offset,
+                significance_results=stats_results,
+                significance_levels=significance_levels,
+                pairs_to_compare=pairs_to_compare,
+                annotation_type=annotation_type
+            )
+
+        if extracted_values_inter is not None:
+
+            plot_inter_phase_metric(
+                ax=axes[5],
+                title="",
+                ylabel="",
+                metric_ymax=200,
+                folders=folders,
+                extracted_values_inter=extracted_values_inter,
+                scatter_color=scatter_color,
+                group_spacing=group_spacing,
+                inter_phase_significance=inter_phase_significance,
+                significance_levels=significance_levels,
+                pairs_to_compare=pairs_to_compare,
+                annotation_type="timepoint",
+                pop_type=pop_type
+            )
+
+        else:
+
+            axes[5].set_visible(False)
+
+        out_path = os.path.join(
+            output_dir,
+            f"{side}_combined_metrics_{figure_number}_{pop_type}.png"
         )
-    else:
-        axes[5].set_visible(False)
-    out_path = os.path.join(output_dir, f"{side}_combined_metrics_2_{pop_type}.png")
-    plt.tight_layout()
-    plt.savefig(out_path, dpi=300)
-    plt.close()
+
+        fig.tight_layout()
+        fig.savefig(out_path, dpi=300)
+        plt.close(fig)
+
+        print(f"Saved {out_path}")
 
 
-# =========================================
-# COLLECTIVE FIGURES
-# =========================================
 
+# collective figures
 def _reformat_ax_compact(ax, title, ylabel, title_fs=24, label_fs=20, tick_fs=18, pad=4):
     ax.set_title(title, fontsize=title_fs, fontweight='normal', pad=pad)
     ax.set_ylabel(ylabel, fontsize=label_fs, fontweight='normal')
@@ -1672,26 +1492,6 @@ def _reformat_ax_compact(ax, title, ylabel, title_fs=24, label_fs=20, tick_fs=18
     for sp in ax.spines.values():
         sp.set_linewidth(2)    
     
-def _get_freq_range(extracted_values_dict, folders, metric_indices, margin_frac=0.15):
-    """
-    Returns (ymin, ymax) for frequency panels based on actual data,
-    with a percentage margin added above and below.
-    Filters out values >= 50 Hz (same logic as plot_metric).
-    """
-    all_vals = []
-    for side in ["LEFT", "RIGHT"]:
-        for folder in folders:
-            for row in extracted_values_dict[side].get(folder, []):
-                for col_idx in metric_indices:
-                    v = row[col_idx]
-                    if not np.isnan(v) and v < 50:
-                        all_vals.append(v)
-    if not all_vals:
-        return 0, 5
-    lo = np.percentile(all_vals, 5)
-    hi = np.percentile(all_vals, 95)
-    margin = max((hi - lo) * margin_frac, 0.1)
-    return max(0, lo - margin), hi + margin
 
 def plot_collective_figure_1(extracted_values_dict, folders, significance_results_per_side,
                               folder_containing_data, output_dir, pop_type, stats_dir,
@@ -1701,10 +1501,6 @@ def plot_collective_figure_1(extracted_values_dict, folders, significance_result
     pair_offset         = 0.2
     significance_levels = {'0.001': '***', '0.01': '**', '0.05': '*'}
     pairs_to_compare    = [(0, i) for i in range(1, len(folders))]
-
-    freq_ymin, freq_ymax = _get_freq_range(
-        extracted_values_dict, folders, metric_indices=[6, 7], margin_frac=0.20
-    )
 
     fig = plt.figure(figsize=(24, 18))
     gs  = GridSpec(
@@ -1754,24 +1550,19 @@ def plot_collective_figure_1(extracted_values_dict, folders, significance_result
             )
 
             if metric_name == "Frequency":
-                ax.set_ylim(0, 5)
                 ax.yaxis.set_minor_locator(plt.MultipleLocator(0.5))
-
-            if metric_name == "Avg Max Firing Rate":
-                ax.set_ylim(0, 150)
 
     
     out_path_png = os.path.join(output_dir, f"collective_figure_1_{pop_type}.png")
     out_path_svg = os.path.join(output_dir, f"collective_figure_1_{pop_type}.svg")
 
-    if save_as_svg == 1:
-        plt.savefig(out_path_svg, format='svg', bbox_inches='tight', transparent=True)
-        plt.close()
-        print(f"Saved Collective Figure 1 {out_path_svg} as SVG")
-    else:
-        plt.savefig(out_path_png, dpi=300, bbox_inches='tight')
-        plt.close()
-        print(f"Saved Collective Figure 1 {out_path_png} as PNG")
+    output_path = (out_path_svg if save_as_svg == 1 else out_path_png)
+
+    save_figure(
+        fig,
+        output_path,
+        svg=(save_as_svg == 1)
+    )
 
 
 def plot_collective_figure_2(extracted_values_dict, folders, significance_results_per_side,
@@ -1860,15 +1651,13 @@ def plot_collective_figure_2(extracted_values_dict, folders, significance_result
     out_path_png = os.path.join(output_dir, f"collective_figure_2_{pop_type}.png")
     out_path_svg = os.path.join(output_dir, f"collective_figure_2_{pop_type}.svg")
 
-    if save_as_svg == 1:
-        plt.savefig(out_path_svg, format='svg', bbox_inches='tight', transparent=True)
-        plt.close()
-        print(f"Saved Collective Figure 2 {out_path_svg} as SVG")
-
-    elif save_as_svg == 0:
-        plt.savefig(out_path_png, dpi=300, bbox_inches='tight')
-        plt.close()
-        print(f"Saved Collective Figure 2 {out_path_png} as PNG")
+    output_path = (out_path_svg if save_as_svg == 1 else out_path_png)
+    
+    save_figure(
+            fig,
+            output_path,
+            svg=(save_as_svg == 1)
+        )
     
 def plot_collective_summary(extracted_values_dict, folders, significance_results_per_side,
                             extracted_values_inter, inter_phase_significance,
@@ -1933,21 +1722,18 @@ def plot_collective_summary(extracted_values_dict, folders, significance_results
     out_path_png = os.path.join(output_dir, f"collective_summary_{pop_type}.png")
     out_path_svg = os.path.join(output_dir, f"collective_summmary_{pop_type}.svg")
 
-    if save_as_svg == 1:
-        plt.savefig(out_path_svg, format='svg', bbox_inches='tight', transparent=True)
-        plt.close()
-        print(f"Saved Collective Summary {out_path_svg} as SVG")
-
-    elif save_as_svg == 0:
-        plt.savefig(out_path_png, dpi=300, bbox_inches='tight')
-        plt.close()
-        print(f"Saved Collective Summary {out_path_png} as PNG")
+    output_path = (out_path_svg if save_as_svg == 1 else out_path_png)
+        
+    save_figure(
+                fig,
+                output_path,
+                svg=(save_as_svg == 1)
+            )
 
 
-# =========================================
-# MAIN
-# =========================================
 
+
+# main pipeline runner 
 if __name__ == "__main__":
 
     folder_containing_data = sys.argv[1]
@@ -1958,15 +1744,14 @@ if __name__ == "__main__":
         raise ValueError(f"Unknown pop_type '{pop_type}'. Options: {list(POP_SCHEMAS.keys())}")
 
     schema          = POP_SCHEMAS[pop_type]
-    analysis_config = {
-        "burst_threshold":   schema["burst_threshold"],
-        "min_peak_distance": schema["min_peak_distance"],
-        "num_motor_neurons": schema["num_neurons"],
-    }
 
-    # =========================================
-    # STEP 1 — DATA EXTRACTION
-    # =========================================
+    analysis_config = {
+    "burst_threshold": schema["burst_threshold"],
+    "min_peak_distance": schema["min_peak_distance"]}
+
+
+   
+    # data extractions (step 1) 
     extracted_values_dict = {}
     _section("STEP 1 — DATA EXTRACTION")
 
@@ -1984,20 +1769,14 @@ if __name__ == "__main__":
             for file_list, trial_name in file_groups:
                 try:
                     if schema["type"] == "paired":
+                        
                         data_row = analyze_output(
-                            file_list[0], file_list[1], pop_type,
-                            y_line_bd=analysis_config["burst_threshold"],
-                            y_line_phase=analysis_config["burst_threshold"],
+                            file_list[0],
+                            file_list[1],
                             min_dist=analysis_config["min_peak_distance"],
-                            num_motor_neurons=analysis_config["num_motor_neurons"],
+                            peak_threshold=analysis_config["burst_threshold"]
                         )
-                    else:
-                        data_row = analyze_individual_population(
-                            file_list[0], pop_type,
-                            y_line_bd=analysis_config["burst_threshold"],
-                            min_dist=analysis_config["min_peak_distance"],
-                            num_neurons=analysis_config["num_motor_neurons"],
-                        )
+
                     if sanitycheck_parameters:
                         sanity_check_single_trace(file_list, pop_type)
                         break
@@ -2067,48 +1846,60 @@ if __name__ == "__main__":
 
 
     
-    # ── Intra-phase extraction (flx vs ext per hemicord) ──────────────────
-    _section("STEP 1b — INTRA-PHASE EXTRACTION (Flx vs Ext per hemicord)")
-    intra_phase_dict = {"LEFT": {}, "RIGHT": {}}
- 
+    _section("STEP 1c intra-phase extraction")
+    intra_phase_dict = {
+        "LEFT": {},
+        "RIGHT": {}}
+
     for side in ["LEFT", "RIGHT"]:
+
         for folder in folders:
+
             file_groups = find_population_files(
-                folder_containing_data, folder, pop_type, side
+                folder_containing_data,
+                folder,
+                pop_type,
+                side
             )
-            all_cycle_phases = []
+
+            trial_mean_phases = []
+
             for file_list, trial_name in file_groups:
-                if len(file_list) < 2:
-                    continue
-                flx_file = file_list[0]   # _output_mnp1.csv  (flexor)
-                ext_file = file_list[1]   # _output_mnp2.csv  (extensor)
-            
-                cycle_phases, mean_deg, cv = compute_intra_phase_per_cycle(
-                    flx_file, ext_file, pop_type
+
+                _, mean_phase, _ = compute_intra_phase_per_cycle(
+                    file_list[0],
+                    file_list[1],
+                    pop_type
                 )
-                all_cycle_phases.extend(cycle_phases)
- 
-            intra_phase_dict[side][folder] = all_cycle_phases
 
-            # Recompute CV/sigma on the pooled cycles across all trials, not the last trial only
-            cv, R = circular_cv(all_cycle_phases, degrees=True)
+                if np.isfinite(mean_phase):
+                    trial_mean_phases.append(mean_phase)
 
- 
-            tp_label = folder.split('/')[-1].replace('P0', 'Healthy')
-            n        = len(all_cycle_phases)
-            if n > 0:
+            intra_phase_dict[side][folder] = trial_mean_phases
+
+            tp_label = (
+                Path(folder).name.replace("P0", "Healthy")
+            )
+
+            if trial_mean_phases:
+
+                circular_sd, _ = circular_cv(trial_mean_phases)
+
                 print(
-                    f"  {side:<6} {tp_label:<15}  n={n:>4} cycles  "
-                    f"mean={np.nanmean(all_cycle_phases):.1f}°  "
-                    f"SD={np.nanstd(all_cycle_phases):.1f}°  "
-                    f"CV={cv:.5f}"
+                    f"{side:<6} {tp_label:<15} "
+                    f"n={len(trial_mean_phases)} trials | "
+                    f"mean={np.mean(trial_mean_phases):.2f}° | "
+                    f"circular SD={np.rad2deg(circular_sd):.2f}°"
                 )
-            else:
-                print(f"  {side:<6} {tp_label:<15}  no cycles detected")
 
-    # =========================================
-    # STEP 2 — STATISTICS + PLOTS
-    # =========================================
+            else:
+
+                print(
+                    f"{side:<6} {tp_label:<15} "
+                    "No valid trial phase values"
+                )
+
+    # statistics (plots + statistics)
     compare_trials                = "_vs_".join([f.split('/')[-1] for f in folders])
     significance_results_per_side = {}
 
@@ -2174,15 +1965,6 @@ if __name__ == "__main__":
             ("Burst Duration Ext",             "Burst Dur Ext"),
         ]
 
-        # KW labels need to match METRIC_COLUMN_LABELS keys exactly:
-        kw_label_pairs = [
-            ("Avg Max Neuron Firing Rate Flx", "Max FR Flx"),
-            ("Avg Max Neuron Firing Rate Ext", "Max FR Ext"),
-            ("Freq Flx",                       "Freq Flx"),
-            ("Freq Ext",                       "Freq Ext"),
-            ("Burst Duration Flx",             "Burst Dur Flx"),
-            ("Burst Duration Ext",             "Burst Dur Ext"),
-        ]
 
         _print_pvalue_table(
             side, analyzed_folders, significance_results, metric_label_pairs,
@@ -2191,18 +1973,19 @@ if __name__ == "__main__":
         )
 
         plot_comparison_cv_with_dispersion(
-            analyzed_folders, extracted_values_dict[side], significance_results,
-            output_dir=plots_dir, side=side, pop_type=pop_type,
-            stats_dir=stats_dir, compare_trials=compare_trials,
-            extracted_values_inter=extracted_values_inter if side == "LEFT" else None,
-            inter_phase_significance=inter_phase_significance if side == "LEFT" else None,
-        )
+            analyzed_folders,
+            extracted_values_dict[side],
+            significance_results,
+            output_dir=plots_dir,
+            side=side,
+            pop_type=pop_type,
+            wilcoxon_flx_ext=wilcoxon_flx_ext,
+            extracted_values_inter=(extracted_values_inter if side == "LEFT" else None),
+            inter_phase_significance=(inter_phase_significance if side == "LEFT" else None))
 
         summarize_metrics(extracted_values_dict, analyzed_folders, side, stats_dir)
 
-    # =========================================
-    # STEP 3 — SINGLE-METRIC PLOTS
-    # =========================================
+    # single metric (plots)
     _section("STEP 3 — SINGLE-METRIC PLOTS")
     for side in ["LEFT", "RIGHT"]:
         analyzed_folders = list(extracted_values_dict[side].keys())
@@ -2237,9 +2020,7 @@ if __name__ == "__main__":
         stats_dir=inter_stats_dir,
     )
 
-    # =========================================
-    # STEP 4 — COLLECTIVE FIGURES
-    # =========================================
+    #  collective plot (figures) 
     _section("STEP 4 — COLLECTIVE FIGURES")
     plots_dir_left, stats_dir_left = get_side_output_dirs(folder_containing_data, pop_type, "LEFT")
 
