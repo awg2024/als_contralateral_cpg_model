@@ -9,8 +9,6 @@ import glob
 from scipy.signal import find_peaks
 np.set_printoptions(legacy='1.25',suppress=True)
 
-folder_name = sys.argv[1]
-
 plt.rcParams.update({'font.size': 20})
 time_resolution = 0.1
 data_array = []  # To store rows of print_data_array_bd and print_data_array_phase for each file 
@@ -133,114 +131,181 @@ def calculate_burst_duration(array, value):
     burst_duration=np.nanmean(burst_duration)
     return upward_indices,downward_indices,round(burst_duration,2),round(bd_variance,2),round(coeff_bd_variance,2)
 
-def calculate_burst_duration_crossings(array1, array2):
-    array1 = np.array(array1)
-    array2 = np.array(array2)
-    diff = array1 - array2
-
-    crossings = np.where(np.diff(np.sign(diff)))[0]
-    burst_durations = np.diff(crossings) * time_resolution
-
-    active_pop = []
-    on_cycle_values_flx = []  
-    off_cycle_values_flx = []
-    on_cycle_values_ext = []  
-    off_cycle_values_ext = []
-    burst_by_group = {"Ext": [], "Flx": []}
-    flx_midpoints = []
-    ext_midpoints = []
-
-    for i in range(len(crossings) - 1):
-        idx_start = crossings[i]
-        idx_end = crossings[i + 1]
-        midpoint = (idx_start + idx_end) // 2  # index-based midpoint
-
-        # Determine which population is leading
-        if array1[idx_start] > array2[idx_start]:
-            active_pop.append("Ext")
-            on_cycle_values_ext.append(np.nanmean(array2[idx_start:idx_end]))
-            off_cycle_values_flx.append(np.nanmean(array1[idx_start:idx_end]))
-            burst_by_group["Ext"].append(burst_durations[i])
-            ext_midpoints.append(midpoint)
-        else:
-            active_pop.append("Flx")
-            on_cycle_values_flx.append(np.nanmean(array1[idx_start:idx_end]))
-            off_cycle_values_ext.append(np.nanmean(array2[idx_start:idx_end]))
-            burst_by_group["Flx"].append(burst_durations[i])
-            flx_midpoints.append(midpoint)
-
-    # Convert midpoints to time
-    flx_midpoints = np.array(flx_midpoints) * time_resolution
-    ext_midpoints = np.array(ext_midpoints) * time_resolution
-
-    # Frequency from flexor-flexor cycle
-    if len(flx_midpoints) > 1:
-
-        periods = np.diff(flx_midpoints)
-
-        # remove impossible tiny spacing artifacts
-        periods = periods[periods > 20]   # 20 ms minimum biological spacing
-
-        if len(periods) == 0:
-            avg_frequency_flx = np.nan
-        else:
-            frequencies = 1000 / periods
-            avg_frequency_flx = round(np.nanmean(frequencies), 2)
-
-    else:
-        avg_frequency_flx = np.nan
-    
-    # Frequency from extensor-extensor cycle
-    if len(ext_midpoints) > 1:
-
-        periods = np.diff(ext_midpoints)
-        periods = periods[periods > 20]
-
-        if len(periods) == 0:
-            avg_frequency_ext = np.nan
-        else:
-            avg_frequency_ext = round(np.nanmean(1000 / periods), 2)
 
 
-    else:
-        avg_frequency_ext = np.nan
+def calculate_oscillation_frequency(
+    trace,
+    min_peak_height=0.4,
+    min_dist=1000,
+    dt_ms=0.1
+):
 
-    # Phase of extensor relative to flexor
-    phases = []
-    for ext_mid in ext_midpoints:
-        prev_flx_idx = np.searchsorted(flx_midpoints, ext_mid) - 1
-        if 0 <= prev_flx_idx < len(flx_midpoints) - 1:
-            start = flx_midpoints[prev_flx_idx]
-            end = flx_midpoints[prev_flx_idx + 1]
-            phase = (ext_mid - start) / (end - start)
-            phase_deg = phase * 360 #Convert to degrees
-            if phase_deg > 180:
-                phase_deg = 360 - phase_deg #Ensure max is 180 degrees
-            phases.append(phase_deg)
+    trace = np.asarray(trace, dtype=float)
 
-    avg_phase = round(np.nanmean(phases), 2) if phases else np.nan
+    if trace.ndim != 1 or trace.size < 3:
+        return np.nan
 
-    # Duration-weighted average firing rates
-    on_cycle_values_flx = np.array(on_cycle_values_flx)
-    burst_durations_flx = np.array(burst_by_group["Flx"])
-    on_cycle_values_ext = np.array(on_cycle_values_ext)
-    burst_durations_ext = np.array(burst_by_group["Ext"])
+    if not np.isfinite(trace).all():
+        return np.nan
 
-    avg_on_cycle_flx = round(np.nansum(on_cycle_values_flx * burst_durations_flx) / np.nansum(burst_durations_flx), 2) if np.nansum(burst_durations_flx) > 0 else np.nan
-    avg_on_cycle_ext = round(np.nansum(on_cycle_values_ext * burst_durations_ext) / np.nansum(burst_durations_ext), 2) if np.nansum(burst_durations_ext) > 0 else np.nan
+    amplitude_range = np.ptp(trace)
 
-    avg_off_cycle_flx = round(np.nanmean(off_cycle_values_flx), 2)
-    avg_off_cycle_ext = round(np.nanmean(off_cycle_values_ext), 2)
-    avg_duration_flx = round(np.nanmean(burst_durations_flx), 2)
-    avg_duration_ext = round(np.nanmean(burst_durations_ext), 2)
+    if amplitude_range == 0:
+        return np.nan
 
-    #print(f" Avg on-cycle Flx: {avg_on_cycle_flx}, Off-cycle: {avg_off_cycle_flx}")
-    #print(f" Avg on-cycle Ext: {avg_on_cycle_ext}, Off-cycle: {avg_off_cycle_ext}")
-    #print(f" Avg burst duration Flx, Ext: {avg_duration_flx}, {avg_duration_ext}")
-    #print(f" Avg frequency (flx, ext): {avg_frequency_flx} Hz {avg_frequency_ext} Hz, Avg phase: {avg_phase} (Ext rel. to Flx)")
+    normalized_trace = (
+        trace - trace.min()
+    ) / amplitude_range
 
-    return avg_duration_flx, avg_duration_ext, avg_on_cycle_flx, avg_off_cycle_flx, avg_on_cycle_ext, avg_off_cycle_ext, avg_frequency_flx, avg_frequency_ext, avg_phase
+    peaks, _ = find_peaks(
+        normalized_trace,
+        height=min_peak_height,
+        distance=min_dist,
+        prominence=0.1
+    )
 
+    if len(peaks) < 2:
+        return np.nan
+
+    periods_ms = np.diff(peaks) * dt_ms
+
+    return 1000.0 / np.mean(periods_ms)
+
+
+
+def calculate_burst_duration_crossings(
+    array1,
+    array2,
+    min_peak_height=0.4,
+    min_dist=1000,
+    dt_ms=0.1
+):
+
+    flx = np.asarray(array1, dtype=float)
+    ext = np.asarray(array2, dtype=float)
+
+    if flx.ndim != 1 or flx.shape != ext.shape:
+        raise ValueError(
+            "Population traces must be equal-length 1D arrays."
+        )
+
+    if not np.isfinite(flx).all() or not np.isfinite(ext).all():
+        raise ValueError("Population traces contain non-finite values.")
+
+    # Identify genuine transitions in population dominance.
+    difference = flx - ext
+
+    nonzero_indices = np.flatnonzero(difference != 0)
+
+    sign_changes = (
+        np.sign(difference[nonzero_indices[:-1]])
+        != np.sign(difference[nonzero_indices[1:]])
+    )
+
+    crossings = (
+        nonzero_indices[:-1][sign_changes]
+        + nonzero_indices[1:][sign_changes]
+        + 1
+    ) // 2
+
+    flx_intervals = []
+    ext_intervals = []
+
+    # Analyse complete intervals between successive crossings.
+    for start, end in zip(crossings[:-1], crossings[1:]):
+
+        duration = (end - start) * dt_ms
+
+        mean_flx = np.mean(flx[start:end])
+        mean_ext = np.mean(ext[start:end])
+
+        if mean_flx > mean_ext:
+
+            flx_intervals.append(
+                (duration, mean_flx, mean_ext)
+            )
+
+        elif mean_ext > mean_flx:
+
+            ext_intervals.append(
+                (duration, mean_flx, mean_ext)
+            )
+
+    def summarize_intervals(intervals):
+
+        if len(intervals) == 0:
+            return np.nan, np.nan, np.nan
+
+        durations, flx_rates, ext_rates = np.asarray(
+            intervals
+        ).T
+
+        return (
+            np.mean(durations),
+
+            np.average(
+                flx_rates,
+                weights=durations
+            ),
+
+            np.average(
+                ext_rates,
+                weights=durations
+            )
+        )
+
+    # Flexor-dominant intervals.
+    (
+        avg_duration_flx,
+        avg_on_cycle_flx,
+        avg_off_cycle_ext
+    ) = summarize_intervals(flx_intervals)
+
+    # Extensor-dominant intervals.
+    (
+        avg_duration_ext,
+        avg_off_cycle_flx,
+        avg_on_cycle_ext
+    ) = summarize_intervals(ext_intervals)
+
+    # Independent oscillation frequencies.
+    avg_frequency_flx = calculate_oscillation_frequency(
+        flx, min_peak_height, min_dist, dt_ms
+    )
+
+    avg_frequency_ext = calculate_oscillation_frequency(
+        ext, min_peak_height, min_dist, dt_ms
+    )
+
+    # Intrahemicord phase.
+    phases = calculate_cycle_phases(
+        flx,
+        ext,
+        dt_ms=dt_ms,
+        min_peak_distance_ms=min_dist * dt_ms,
+        min_peak_height=min_peak_height
+    )
+
+    avg_phase = (
+        np.rad2deg(
+            np.angle(
+                np.mean(np.exp(1j * np.deg2rad(phases)))
+            )
+        )
+        if len(phases) > 0 else np.nan
+    )
+
+    return (
+        avg_duration_flx,
+        avg_duration_ext,
+        avg_on_cycle_flx,
+        avg_off_cycle_flx,
+        avg_on_cycle_ext,
+        avg_off_cycle_ext,
+        avg_frequency_flx,
+        avg_frequency_ext,
+        avg_phase
+    )
 
 
 
@@ -404,25 +469,36 @@ def calculate_peak_to_peak_phase(spike_bins1, spike_bins2, min_peak_height, min_
 
     return round(avg_phase_in_deg, 2), round(phase_variance, 2), round(coeff_phase_var, 2), freq1, freq2, alternating_peaks1, alternating_peaks2, cv_freq1, cv_freq2
 
-def calculate_avg_peak(spike_bins1, spike_bins2, min_peak_height, min_dist):
-    adjusted_min_peak_height_pop1 = np.max(spike_bins1)*min_peak_height
-    adjusted_min_peak_height_pop2 = np.max(spike_bins2)*min_peak_height
-    
-    pop1_peaks, pop1_properties = find_peaks(spike_bins1, height=adjusted_min_peak_height_pop1, distance=min_dist, prominence=0.1)
-    pop2_peaks, pop2_properties = find_peaks(spike_bins2, height=adjusted_min_peak_height_pop2, distance=min_dist, prominence=0.1)
-    
-    #pop1_peaks, pop1_properties = find_peaks(spike_bins1, height=min_peak_height, distance=min_dist, prominence=0.1)
-    #pop2_peaks, pop2_properties = find_peaks(spike_bins2, height=min_peak_height, distance=min_dist, prominence=0.1)
+def calculate_avg_peak(
+    spike_bins1,
+    spike_bins2,
+    min_peak_height,
+    min_dist
+):
 
-    # Extract peak heights
-    pop1_heights = pop1_properties['peak_heights']
-    pop2_heights = pop2_properties['peak_heights']
-    
-    avg_peak_height_pop1 = np.nanmean(pop1_heights)
-    avg_peak_height_pop2 = np.nanmean(pop2_heights)
-    
-    return round(avg_peak_height_pop1,4), round(avg_peak_height_pop2,4)
+    def mean_peak_height(trace):
 
+        trace = np.asarray(trace, dtype=float)
+
+        if trace.size == 0 or not np.isfinite(trace).all():
+            return np.nan
+
+        peaks, _ = find_peaks(
+            trace,
+            height=np.max(trace) * min_peak_height,
+            distance=min_dist,
+            prominence=0.1
+        )
+
+        if len(peaks) == 0:
+            return np.nan
+
+        return np.mean(trace[peaks])
+
+    return (
+        mean_peak_height(spike_bins1),
+        mean_peak_height(spike_bins2)
+    )
 
 def calculate_amplitude_cv(spike_bins1, spike_bins2, min_peak_height, min_dist):
     # Extract peaks and their properties
@@ -541,6 +617,9 @@ def plot_cv_boxplots_with_points(data_array_np):
     plt.tight_layout()    
 
 def main():
+
+    folder_name = sys.argv[1]
+
     mnp_bd_y_line = 0.4
     mnp_phase_y_line = 0.4
     min_dist_phase_calc = 1000

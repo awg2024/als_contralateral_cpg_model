@@ -378,7 +378,12 @@ def analyze_output(
             frequency_flx,
             frequency_ext,
             _
-        ) = calculate_burst_duration_crossings(flx, ext)
+        ) = calculate_burst_duration_crossings(
+            flx,
+            ext,
+            min_peak_height=peak_threshold,
+            min_dist=min_dist
+        )
 
         return (
             max_fr_flx,
@@ -1918,17 +1923,17 @@ if __name__ == "__main__":
 
                 data_row = list(data_row)
                 data_row.append(trial_name)
-                data_array.append(data_row)    
+                data_array.append(data_row)
 
-                trial_type = f"{Path(folder).name}_{side}"
+            trial_type = f"{Path(folder).name}_{side}"
 
-                data_array = remove_outliers(
-                    trial_type,
-                    data_array,
-                    stats_dir
-                )
+            data_array = remove_outliers(
+                trial_type,
+                data_array,
+                stats_dir
+            )
 
-                extracted_values_dict[side][folder] = data_array
+            extracted_values_dict[side][folder] = data_array
 
 
 
