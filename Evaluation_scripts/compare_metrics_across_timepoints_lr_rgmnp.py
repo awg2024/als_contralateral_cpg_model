@@ -1,7 +1,7 @@
 """
 compare_metrics_across_timepoints_lr_rgmnp.py 
 
-This is the main evaluation script utilised in the contralateral_als modelling script, to analyse how trials and degeneration 
+This is the primary evaluation script utilised in the contralateral_als modelling script, to analyse how trials and degeneration 
 parameters affects the network. This script will produce all plots utilised for panels and then also all metrics and statistical analysis 
 as well. 
 
@@ -14,6 +14,7 @@ import os
 import csv
 import sys
 from pathlib import Path
+from collections import Counter
 
 
 import warnings 
@@ -110,9 +111,6 @@ METRIC_COLUMN_LABELS = [
     "Burst Duration Ext",                    # 9
     "Inter-Phase (Left MNP1 vs Right MNP1)", # 10
 ]
-
-
-import numpy as np
 
 def circular_cv(angles, degrees=True):
     """Circular standard deviation (Mardia): sigma = sqrt(-2 * ln(R)), where R is mean resultant length."""
@@ -230,8 +228,6 @@ def run_statistics_wilcoxon_flx_ext(extracted_values_dict, folders, stats_dir, s
 
     return results
 
-
-mean_phase, circular_sd, resultant_length = circular_summary(vals)??? where do i add this? 
 
 def _section(title, width=80):
     print("\n" + "=" * width)
@@ -588,7 +584,7 @@ def plot_intra_phase_hemicord(intra_phase_dict, folders, output_dir, pop_type, s
         except Exception:
             pass
 
-    # ── Axes formatting ───────────────────────────────────────────────────
+    # axes formatting
     ax.set_xticks(all_x_centers)
     ax.set_xticklabels(folder_labels, rotation=30, ha='right', fontsize=11)
     ax.set_ylabel("Intra-Phase (°)", fontsize=12)
@@ -597,7 +593,7 @@ def plot_intra_phase_hemicord(intra_phase_dict, folders, output_dir, pop_type, s
     for sp in ax.spines.values():
         sp.set_linewidth(1.5)
 
-    # ── Legend ────────────────────────────────────────────────────────────
+    # legend
     from matplotlib.patches import Patch
     legend_handles = [
         Patch(facecolor=side_colors[s], alpha=0.65, edgecolor='black', label=side_labels[s])
@@ -607,16 +603,21 @@ def plot_intra_phase_hemicord(intra_phase_dict, folders, output_dir, pop_type, s
 
     plt.tight_layout()
 
-    # ── Save ──────────────────────────────────────────────────────────────
+    # save 
     out_svg = os.path.join(output_dir, f"intra_phase_boxplot_{pop_type}.svg")
     out_png = os.path.join(output_dir, f"intra_phase_boxplot_{pop_type}.png")
 
-    if save_as_svg == 1:
-        fig.savefig(out_svg, format='svg', bbox_inches='tight', transparent=True)
-        print(f"  Saved → {out_svg}")
-    else:
-        fig.savefig(out_png, dpi=300, bbox_inches='tight')
-        print(f"  Saved → {out_png}")
+    output_path = (
+    out_svg if save_as_svg == 1 else out_png
+    )
+
+    save_figure(
+        fig,
+        output_path,
+        svg=(save_as_svg == 1)
+    )
+
+
     plt.close(fig)
  
 
@@ -1406,8 +1407,7 @@ def plot_single_metric(folders, extracted_values_dict, side, metric_index, metri
         spine.set_linewidth(2)
     plt.tight_layout()
     out_path = os.path.join(output_dir, f"{pop_type}_{side}_{metric_name.replace(' ', '_')}.png")
-    plt.savefig(out_path, dpi=300)
-    plt.close()
+    save_figure(fig, out_path)
 
 
 def plot_single_inter_phase(folders, extracted_values_inter, output_dir, pop_type,
@@ -1599,8 +1599,7 @@ def plot_comparison_cv_with_dispersion(
         )
 
         fig.tight_layout()
-        fig.savefig(out_path, dpi=300)
-        plt.close(fig)
+        save_figure(fig, out_path)
 
         print(f"Saved {out_path}")
 
@@ -1879,6 +1878,17 @@ if __name__ == "__main__":
    
     # data extractions (step 1) 
     extracted_values_dict = {}
+
+    trial_files = {
+    side: {
+        folder: find_population_files(
+            folder_containing_data,
+            folder,
+            pop_type,
+            side
+        )
+        for folder in folders} for side in ("LEFT", "RIGHT")}
+
     _section("STEP 1 — DATA EXTRACTION")
 
     for side in ["LEFT", "RIGHT"]:
@@ -1887,7 +1897,7 @@ if __name__ == "__main__":
 
         for folder in folders:
             data_array  = []
-            file_groups = find_population_files(folder_containing_data, folder, pop_type, side)
+            file_groups = trial_files[side][folder]
 
             print(f"[DEBUG] {side} {folder}: "
             f"{len(file_groups)} trials found")
@@ -1909,6 +1919,16 @@ if __name__ == "__main__":
                 data_row = list(data_row)
                 data_row.append(trial_name)
                 data_array.append(data_row)    
+
+                trial_type = f"{Path(folder).name}_{side}"
+
+                data_array = remove_outliers(
+                    trial_type,
+                    data_array,
+                    stats_dir
+                )
+
+                extracted_values_dict[side][folder] = data_array
 
 
 
@@ -1949,23 +1969,33 @@ if __name__ == "__main__":
             arr = arr[mask]
         extracted_values_inter[folder] = arr.tolist()
 
-    # Inter-phase summary table
-    print(f"\n  {'Condition':<20}  {'n':>4}  {'Mean (°)':>10}  {'SD (°)':>10}  {'CV/Sigma':>8}")
-    print(f"  {'-'*20}  {'-'*4}  {'-'*10}  {'-'*10}  {'-'*8}")
-    inter_phase_cv = {}
+    # Interhemicord phase summary
+    print(
+        f"\n{'Condition':<20} {'n':>4} "
+        f"{'Mean (°)':>10} {'Circ. SD (°)':>14} {'R':>8}"
+    )
+
     for folder in folders:
-        label = folder.split('/')[-1].replace('P0', 'Healthy')
-        vals  = [v for v in extracted_values_inter[folder] if not np.isnan(v)]
-        if vals:
-            cv, R = circular_cv(vals, degrees=True)
-            inter_phase_cv[folder] = cv
-            print(f"  {label:<20}  {len(vals):>4}  {np.mean(vals):>10.3f}  {np.std(vals):>10.3f}  {cv:>8.5f}")
-        else:
-            inter_phase_cv[folder] = np.nan
-            print(f"  {label:<20}  {'0':>4}  {'NaN':>10}  {'NaN':>10}  {'NaN':>8}")
+
+        label = Path(folder).name.replace("P0", "Healthy")
+
+        vals = np.asarray(
+            extracted_values_inter[folder],
+            dtype=float
+        )
+
+        vals = vals[np.isfinite(vals)]
+
+        mean_phase, circular_sd, resultant_length = circular_summary(vals)
+
+        print(
+            f"{label:<20} {len(vals):>4} "
+            f"{mean_phase:>10.3f} "
+            f"{circular_sd:>14.3f} "
+            f"{resultant_length:>8.5f}"
+        )
 
 
-    
     _section("STEP 1c intra-phase extraction")
     intra_phase_dict = {
         "LEFT": {},
@@ -1975,12 +2005,7 @@ if __name__ == "__main__":
 
         for folder in folders:
 
-            file_groups = find_population_files(
-                folder_containing_data,
-                folder,
-                pop_type,
-                side
-            )
+            file_groups = trial_files[side][folder]
 
             trial_mean_phases = []
 
@@ -2001,23 +2026,15 @@ if __name__ == "__main__":
                 Path(folder).name.replace("P0", "Healthy")
             )
 
-            if trial_mean_phases:
+            mean_phase, circular_sd, resultant_length = circular_summary(trial_mean_phases)
 
-                circular_sd, _ = circular_cv(trial_mean_phases)
-
-                print(
-                    f"{side:<6} {tp_label:<15} "
-                    f"n={len(trial_mean_phases)} trials | "
-                    f"mean={np.mean(trial_mean_phases):.2f}° | "
-                    f"circular SD={np.rad2deg(circular_sd):.2f}°"
-                )
-
-            else:
-
-                print(
-                    f"{side:<6} {tp_label:<15} "
-                    "No valid trial phase values"
-                )
+            print(
+                f"{side:<6} {tp_label:<15} "
+                f"n={len(trial_mean_phases)} trials | "
+                f"mean={mean_phase:.2f}° | "
+                f"circular SD={circular_sd:.2f}° | "
+                f"R={resultant_length:.5f}"
+            )
 
     # statistics (plots + statistics)
     compare_trials                = "_vs_".join([f.split('/')[-1] for f in folders])
