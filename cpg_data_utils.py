@@ -65,33 +65,39 @@ def cpg_utils(nn,popfunc, conn,
     print("[DEBUG] Loaded cpg_data_utils from:", __file__)
     print(f"CPG UTILS {label} Started.")
 
-    # Actual motor neuron population sizes; for dynamic changes across asymmetric deg
+    # Actual motor neuron population sizes; for dynamic changes across asymmetric deg 
     n_mnp1 = len(mnp1.motor_neuron_pop)
     n_mnp2 = len(mnp2.motor_neuron_pop)
 
     n_contra_mnp1 = len(contra_mnp1.motor_neuron_pop)
     n_contra_mnp2 = len(contra_mnp2.motor_neuron_pop)
 
-    # Actual V2a population sizes
-    n_v2a1 = len(exc1.exc_inter_tonic)
-    n_v2a2 = len(exc2.exc_inter_tonic)
+    # Actual V2a population sizes (NOT IMPLEMENTED)
+    # n_v2a1 = len(exc1.exc_inter_tonic)
+    # n_v2a2 = len(exc2.exc_inter_tonic)
 
-    n_contra_v2a1 = len(contra_exc1.exc_inter_tonic)
-    n_contra_v2a2 = len(contra_exc2.exc_inter_tonic)
+    # n_contra_v2a1 = len(contra_exc1.exc_inter_tonic)
+    # n_contra_v2a2 = len(contra_exc2.exc_inter_tonic)
 
     # Actual commissural population sizes
     n_v0d = len(V0d.v0d_tonic)
     n_contra_v0d = len(V0d_contra.v0d_tonic)
 
-    # Other interneuron populations
-    n_v0c1 = len(V0c_1.v0c_tonic)
-    n_v0c2 = len(V0c_2.v0c_tonic)
+    n_v3_flx = len(V3_F.v3_tonic)
+    n_v3_ext = len(V3_E.v3_tonic)
 
-    n_v1a1 = len(V1a_1.interneuron_pop)
-    n_v1a2 = len(V1a_2.interneuron_pop)
+    n_contra_v3_flx = len(V3_F_contra.v3_tonic)
+    n_contra_v3_ext = len(V3_E_contra.v3_tonic)
 
-    n_rc1 = len(rc_1.interneuron_pop)
-    n_rc2 = len(rc_2.interneuron_pop)
+    # Other interneuron populations sizes (NOT IMPLEMENTED)
+    # n_v0c1 = len(V0c_1.v0c_tonic)
+    # n_v0c2 = len(V0c_2.v0c_tonic)
+
+    # n_v1a1 = len(V1a_1.interneuron_pop)
+    # n_v1a2 = len(V1a_2.interneuron_pop)
+
+    # n_rc1 = len(rc_1.interneuron_pop)
+    # n_rc2 = len(rc_2.interneuron_pop)
 
 
 
@@ -539,9 +545,12 @@ def cpg_utils(nn,popfunc, conn,
         # time.sleep(5)
 
         v0d_freq, v0d_times = popfunc.calculate_interspike_frequency(n_v0d,spiketimes_V0d)
-        v3_F_freq, v3_times = popfunc.calculate_interspike_frequency(,spiketimes_V3_F)
-        v3_E_freq, v3_times = popfunc.calculate_interspike_frequency(,spiketimes_V3_E)
 
+        v3_F_freq, v3_F_times = popfunc.calculate_interspike_frequency(
+            n_v3_flx, spiketimes_V3_F)
+
+        v3_E_freq, v3_E_times = popfunc.calculate_interspike_frequency(
+            n_v3_ext, spiketimes_V3_E)
         
         print(f"V0c (Flexor-Connected) (Ipsilateral): {np.nanmean([np.nanmean(f) for f in v0c1_freq]):.2f} Hz")
         print(f"V0c (Extensor-Connected) (Ipsilateral): {np.nanmean([np.nanmean(f) for f in v0c2_freq]):.2f} Hz")
@@ -551,8 +560,13 @@ def cpg_utils(nn,popfunc, conn,
         print(f"V3 (EXTENSOR): {np.nanmean([np.nanmean(f) for f in v3_E_freq]):.2f} Hz")
 
         v0d_contra_freq, v0d_contra_times = popfunc.calculate_interspike_frequency(n_contra_v0d, spiketimes_V0d_contra)
-        v3_F_contra_freq, v3_F_contra_times = popfunc.calculate_interspike_frequency(,spiketimes_V3_F_contra)
-        v3_E_contra_freq, v3_E_contra_times = popfunc.calculate_interspike_frequency(,spiketimes_V3_E_contra)
+        
+        v3_F_contra_freq, v3_F_contra_times = popfunc.calculate_interspike_frequency(
+            n_contra_v3_flx, spiketimes_V3_F_contra)
+
+        v3_E_contra_freq, v3_E_contra_times = popfunc.calculate_interspike_frequency(
+            n_contra_v3_ext, spiketimes_V3_E_contra)
+
 
         print(f"V0d (Contralateral): {np.nanmean([np.nanmean(f) for f in v0d_contra_freq]):.2f} Hz")
         print(f"V3 (FLEXOR) (Contralateral): {np.nanmean([np.nanmean(f) for f in v3_F_contra_freq]):.2f} Hz")
