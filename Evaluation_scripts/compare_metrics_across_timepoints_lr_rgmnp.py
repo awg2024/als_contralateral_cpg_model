@@ -14,7 +14,7 @@ import os
 import csv
 import sys
 from pathlib import Path
-from collections import Counter
+
 
 import warnings 
 import numpy as np
@@ -68,16 +68,14 @@ POP_SCHEMAS = {
     },
 }
 
-# =========================================
-# GLOBAL FLAGS
-# =========================================
-compare_to_healthy      = 1
+
+# global flags for the script 
+compare_to_healthy      = 1 
 save_as_svg             = 1
 sanitycheck_parameters  = 0
 
-# =========================================
-# FIGURE STYLE
-# =========================================
+
+# figure style for plotting and for publication 
 title_fontsize      = 24
 axis_label_fontsize = 20
 axis_line_thickness = 2
@@ -128,7 +126,11 @@ def circular_cv(angles, degrees=True):
 
     cos_mean = np.nanmean(np.cos(rads))
     sin_mean = np.nanmean(np.sin(rads))
-    R = np.sqrt(cos_mean**2 + sin_mean**2)
+    R = np.clip(
+        np.sqrt(cos_mean**2 + sin_mean**2),
+        0.0,
+        1.0
+    )
 
     if R > 0:
         cv = np.sqrt(-2 * np.log(R))
@@ -137,6 +139,29 @@ def circular_cv(angles, degrees=True):
 
 
     return cv, R
+
+
+def circular_summary(angles):
+
+    angles = np.asarray(angles, dtype=float)
+    angles = angles[np.isfinite(angles)]
+
+    if len(angles) == 0:
+        return np.nan, np.nan, np.nan
+
+    mean_deg = np.rad2deg(
+        np.angle(
+            np.mean(np.exp(1j * np.deg2rad(angles)))
+        )
+    )
+
+    sd_rad, resultant_length = circular_cv(angles)
+
+    return (
+        float(mean_deg),
+        float(np.rad2deg(sd_rad)),
+        float(resultant_length)
+    )
 
 
 
@@ -206,6 +231,7 @@ def run_statistics_wilcoxon_flx_ext(extracted_values_dict, folders, stats_dir, s
     return results
 
 
+mean_phase, circular_sd, resultant_length = circular_summary(vals)??? where do i add this? 
 
 def _section(title, width=80):
     print("\n" + "=" * width)
@@ -632,6 +658,27 @@ def compute_inter_phase(
 
 
 
+def validate_unique_seeds(trial_ids, folder):
+
+    seeds = [
+        Path(trial_id).parts[0].split("_")[0]
+        for trial_id in trial_ids
+    ]
+
+    counts = Counter(seeds)
+
+    duplicates = {
+        seed: count
+        for seed, count in counts.items()
+        if count > 1
+    }
+
+    if duplicates:
+        raise ValueError(
+            f"Duplicate simulation seeds in {folder}: {duplicates}"
+        )
+
+    
 
 def find_population_files(
     folder_containing_data,
@@ -665,6 +712,10 @@ def find_population_files(
         results.append(
             ([str(file) for file in files], trial_id)
         )
+
+    validate_unique_seeds(
+    [trial_id for _, trial_id in results],
+    folder)
 
     return results
 
@@ -702,6 +753,10 @@ def find_inter_phase_file_pairs(
             (str(left_file), str(right_file), trial_id)
         )
 
+    validate_unique_seeds(
+    [trial_id for _, _, trial_id in results],
+    folder)
+
     return results
 
 
@@ -712,7 +767,8 @@ def remove_outliers(trial_type, data_array, stats_dir):
     """
     3-SD outlier removal on cols 0-9. Returns full 11-column numeric array.
     """
-    percentile_outliers = 0.0
+
+    
     if len(data_array) == 0:
         return []
 
@@ -720,8 +776,11 @@ def remove_outliers(trial_type, data_array, stats_dir):
     if data_array.ndim != 2 or data_array.shape[0] == 0:
         return np.array([])
 
+    trial_ids = data_array[:, -1].copy()
+    all_numeric_data = data_array[:, :-1].astype(float)
+
     numeric_data = data_array[:, :-1].astype(float)
-    valid_rows   = ~np.isnan(numeric_data[:, :10]).any(axis=1)
+    valid_rows = np.isfinite(numeric_data[:, :10]).all(axis=1)
     numeric_data = numeric_data[valid_rows]
 
     if numeric_data.shape[0] == 0:
@@ -735,6 +794,21 @@ def remove_outliers(trial_type, data_array, stats_dir):
     viable_trials = np.count_nonzero(mask)
     filtered_data = numeric_data[mask]
     n_removed     = numeric_data.shape[0] - filtered_data.shape[0]
+
+    n_original = len(data_array)
+    n_invalid = n_original - len(numeric_data)
+
+    percentile_outliers = (
+        100.0 * n_removed / len(numeric_data)
+    )
+
+    print(
+        f"[QC] {trial_type}: "
+        f"original={n_original}, "
+        f"invalid={n_invalid}, "
+        f"outliers={n_removed}, "
+        f"retained={viable_trials}"
+    )
 
     if n_removed > 0:
         print(f"  [OUTLIER REMOVAL] {trial_type}: removed {n_removed} row(s) → {viable_trials} remain")
@@ -769,6 +843,34 @@ def remove_outliers(trial_type, data_array, stats_dir):
         writer = csv.writer(file)
         writer.writerows(updated_rows)
 
+
+    retained = np.zeros(len(trial_ids), dtype=bool)
+    retained[valid_rows] = mask
+
+    audit_table = pd.DataFrame(
+        all_numeric_data,
+        columns=METRIC_COLUMN_LABELS
+    )
+
+    audit_table.insert(0, "Trial", trial_ids)
+
+    audit_table["Valid"] = valid_rows
+    audit_table["Included"] = retained
+
+    audit_table["Exclusion_reason"] = np.where(
+        ~valid_rows,
+        "Invalid metric",
+        np.where(retained, "", "3-SD outlier")
+    )
+
+    audit_table.to_csv(
+        os.path.join(
+            stats_dir,
+            f"{trial_type}_trial_metrics.csv"
+        ),
+        index=False
+    )
+
     return filtered_data
 
 
@@ -786,7 +888,17 @@ def run_statistics(extracted_values_dict, folders, stats_dir, side):
         np.array([row for row in extracted_values_dict[folder]], dtype=float)
         for folder in folders
     ]
-    groups = [g for g in groups if len(g) > 0]
+
+    invalid_groups = [
+        folder
+        for folder, group in zip(folders, groups)
+        if len(group) < 3
+    ]
+
+    if invalid_groups:
+        raise ValueError(
+            f"Insufficient valid motor output trials: {invalid_groups}"
+        )
 
     folder_labels = [
         folder.split('/')[-1].replace('_', ' ').replace("P0", "Healthy")
@@ -846,8 +958,22 @@ def run_statistics_inter_phase(extracted_values_inter, folders, stats_dir, pop_t
         np.array(extracted_values_inter.get(folder, []), dtype=float)
         for folder in folders
     ]
-    groups = [g[~np.isnan(g)] for g in groups]
-    groups = [g for g in groups if len(g) >= 3]
+
+    groups = [
+    group[np.isfinite(group)]
+    for group in groups
+    ]
+
+    invalid_groups = [
+        folder
+        for folder, group in zip(folders, groups)
+        if len(group) < 3
+    ]
+
+    if invalid_groups:
+        raise ValueError(
+            f"Insufficient valid inter-phase trials: {invalid_groups}"
+        )
 
     folder_labels = [
         f.split('/')[-1].replace('_', ' ').replace("P0", "Healthy")
@@ -1766,31 +1892,25 @@ if __name__ == "__main__":
             print(f"[DEBUG] {side} {folder}: "
             f"{len(file_groups)} trials found")
 
+
             for file_list, trial_name in file_groups:
-                try:
-                    if schema["type"] == "paired":
-                        
-                        data_row = analyze_output(
-                            file_list[0],
-                            file_list[1],
-                            min_dist=analysis_config["min_peak_distance"],
-                            peak_threshold=analysis_config["burst_threshold"]
-                        )
 
-                    if sanitycheck_parameters:
-                        sanity_check_single_trace(file_list, pop_type)
-                        break
-                except Exception as e:
-                    print(f"  [ERROR] Trial {trial_name}: {e}")
-                    data_row = [np.nan] * 11
+                data_row = analyze_output(
+                    file_list[0],
+                    file_list[1],
+                    min_dist=analysis_config["min_peak_distance"],
+                    peak_threshold=analysis_config["burst_threshold"]
+                )
 
-                data_row = list(np.round(data_row, 4))
+                if sanitycheck_parameters:
+                    sanity_check_single_trace(file_list, pop_type)
+                    break
+
+                data_row = list(data_row)
                 data_row.append(trial_name)
-                data_array.append(data_row)
+                data_array.append(data_row)    
 
-            trial_type = f"{folder.split('/')[-1]}_{side}"
-            data_array = remove_outliers(trial_type, data_array, stats_dir)
-            extracted_values_dict[side][folder] = data_array
+
 
     # Compact extraction summary
     _section("STEP 1 — EXTRACTION SUMMARY (mean ± SD per condition)")
