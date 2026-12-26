@@ -1,5 +1,12 @@
 #!/usr/bin/env python
 
+"""
+set_network_params.py 
+
+This script defines nn, all parameters utilised by the model. This is where we define all degeneration timepoint parameters for neuronal 
+cell counts and connectivity. It is also where we define and extract the flags specified by the configuration file. 
+"""
+
 import nest
 import numpy as np
 import pathlib, sys

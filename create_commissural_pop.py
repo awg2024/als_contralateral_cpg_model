@@ -131,51 +131,6 @@ class commissural_population:
                         netparams.V_th_std_tonic * 0.3
                     )
 
-
-         # --- Set input current and neuron params ---
-        if firing_behavior == "bursting":
-
-            if input_type == "descending":
-                I_e = nest.random.normal(netparams.I_e_tonic_mean, netparams.I_e_tonic_std)
-
-            elif input_type == "descending_inh_R":
-                I_e = nest.random.normal(netparams.I_e_tonic_inh_R_mean, netparams.I_e_tonic_inh_R_std)
-
-            elif input_type == "descending_inh_L":
-                 I_e = nest.random.normal(netparams.I_e_tonic_inh_L_mean, netparams.I_e_tonic_inh_L_std)
-
-            elif input_type == "sensory_feedback":
-                I_e = nest.random.normal(netparams.I_fb_tonic_mean, netparams.I_fb_tonic_std)
-
-            elif input_type == "descending_exc_v3_L":
-                I_e = nest.random.normal(netparams.I_e_tonic_v3_L_mean, netparams.I_e_tonic_v3_L_std)
-
-            elif input_type == "descending_exc_v3_R":
-                I_e = nest.random.normal(netparams.I_e_tonic_v3_R_mean, netparams.I_e_tonic_v3_R_std)
-
-            else: 
-                I_e = 0.0
-
-            tau_rise_E = netparams.tau_syn_e_rise
-            tau_decay_E = netparams.tau_syn_e_decay
-
-            # intrinsic HEALTHY commissural neuronal parameters (bursting)
-            neuron_params = {
-                'C_m': nest.random.normal(netparams.C_m_bursting_mean, netparams.C_m_bursting_std),
-                'g_L': 26., 'E_L': -60.,
-                'V_th': nest.random.normal(netparams.V_th_mean_bursting, netparams.V_th_std_bursting),
-                'Delta_T': 2., 'tau_w': 130., 'a': -11., 'b': 30.,
-                'V_reset': -48., 'I_e': I_e,
-                't_ref': nest.random.normal(netparams.t_ref_mean, netparams.t_ref_std),
-                'V_m': nest.random.normal(netparams.V_m_mean, netparams.V_m_std),
-                "tau_syn_rise_I": netparams.tau_syn_i_rise,
-                "tau_syn_decay_I": netparams.tau_syn_i_decay,
-                "tau_syn_rise_E": tau_rise_E,
-                "tau_syn_decay_E": tau_decay_E
-            }
-        
-        
-
         # create neuron population 
         neurons = nest.Create("aeif_cond_beta_aeif_cond_beta_nestml", pop_size, neuron_params)
         noise = nest.Create("noise_generator", noise_params)

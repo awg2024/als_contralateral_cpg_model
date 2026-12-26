@@ -1,4 +1,15 @@
-#!/usr/bin/env python
+#!/usr/bin/env 
+
+"""
+create_cpg.py 
+
+This script defines the population, parameters and connectivity in the network. This is the script that defines archiecture 
+of the SNN utilised in this model. 
+"""
+
+
+
+
 import nest  # injection done before import nest 
 import time 
 import numpy as np

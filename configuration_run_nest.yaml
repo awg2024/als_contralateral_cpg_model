@@ -1,3 +1,5 @@
+# configuration_run_nest.yaml 
+
 # ==== Simulation parameters ==== 
 delta_clock: .1 #Simulation time step (ms) for the loop. 
 seed: 3141774 #Use 0 for a random seed, Control seed: 3141774

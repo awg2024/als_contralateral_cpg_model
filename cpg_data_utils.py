@@ -1,6 +1,16 @@
 
 #!/usr/bin/env python
 
+"""
+cpg_data_utils.py
+
+This script defines the function cpg_utils which calculates, plots per seed run and per timepoint. This enables the user to see how the 
+simulation seed ran, producing associated plots and terminal outputs during runtime. This function calls in a number of helper functions inside the script
+and outwidth. 
+"""
+
+
+
 import nest
 import numpy as np
 import sys
@@ -681,7 +691,7 @@ def cpg_utils(nn,popfunc, conn,
             n_mnp1, spiketimes_mnp1)
         
         mnp2_freq, mnp2_times = popfunc.calculate_interspike_frequency(
-            n_mnp1, spiketimes_mnp2)
+            n_mnp2, spiketimes_mnp2)
 
         print(f"Motor Neuron Pool (Ipsilateral) (Flexor): {np.nanmean([np.nanmean(f) for f in mnp1_freq]):.2f} Hz")
         print(f"Motor Neuron Pool (Ipsilateral) (Extensor): {np.nanmean([np.nanmean(f) for f in mnp2_freq]):.2f} Hz")
@@ -1123,16 +1133,7 @@ def cpg_utils(nn,popfunc, conn,
             contra_rg2_conv_max
         )
 
-        contra_mnp1_scale = calculate_rate_scale(
-            contra_mnp1_isf_max,
-            np.nanmax(contra_mnp1_convolved)
-        )
-
-        contra_mnp2_scale = calculate_rate_scale(
-            contra_mnp2_isf_max,
-            np.nanmax(contra_mnp2_convolved)
-        )
-
+      
         # utilise the calculate rate scale helper function
         contra_mnp1_scale = calculate_rate_scale(
             contra_mnp1_isf_max,
@@ -1142,9 +1143,7 @@ def cpg_utils(nn,popfunc, conn,
             contra_mnp2_isf_max,
             np.nanmax(contra_mnp2_convolved))
         
-        contra_rg1_scale = contra_rg1_isf_max / contra_rg1_conv_max
-        contra_rg2_scale = contra_rg2_isf_max / contra_rg2_conv_max
-        
+
         print('Max firing rate of a Flx MN (ISF):',round(mnp1_isf_max,2),'Ext MN:',round(mnp2_isf_max,2))
         print('Max firing rate of a Flx MN (Convolved):',round(mnp1_conv_max,2),'Ext MN:',round(mnp2_conv_max,2))
         print('Convolved max is',round(mnp1_scale,3),round(mnp2_scale,3), 'times the size of ISF max (Flx, Ext).')
