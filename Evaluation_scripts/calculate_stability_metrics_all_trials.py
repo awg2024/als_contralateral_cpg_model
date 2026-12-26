@@ -13,73 +13,75 @@ plt.rcParams.update({'font.size': 20})
 time_resolution = 0.1
 data_array = []  # To store rows of print_data_array_bd and print_data_array_phase for each file 
 
-def analyze_output(input_1, input_2, pop_type, y_line_bd, y_line_phase, min_dist, num_motor_neurons):
+
+
+def analyze_output(
+    input_1,
+    input_2,
+    pop_type,
+    y_line_bd,
+    y_line_phase,
+    min_dist,
+    num_motor_neurons
+):
+
     try:
 
-        
-
-        pop_data1 = np.loadtxt(input_1, delimiter=',', dtype=float)
-        pop_data2 = np.loadtxt(input_2, delimiter=',', dtype=float)
-
-        # DEBUG — check units before any scaling
-        print(f"[DEBUG UNITS] raw max pop1={np.max(pop_data1):.2f} | "
-              f"num_motor_neurons={num_motor_neurons} | "
-              f"raw max / num_neurons={np.max(pop_data1)/num_motor_neurons:.4f}")
-
-        pop_data1_norm = (pop_data1 - np.min(pop_data1)) / (np.max(pop_data1) - np.min(pop_data1))
-        pop_data2_norm = (pop_data2 - np.min(pop_data2)) / (np.max(pop_data2) - np.min(pop_data2))
-
-        # Max firing rate — computed on RAW data to preserve Hz-scale values (~90 Hz)
-        # consistent with the original working script. The division by num_motor_neurons
-        # is NOT applied here because the raw output already represents population
-        # firing rate in units directly comparable to Hz.
-        avg_max_spike_rate_pop1, avg_max_spike_rate_pop2 = calculate_avg_peak(
-            pop_data1, pop_data2, y_line_phase, min_dist
+        flx = np.loadtxt(
+            input_1, delimiter=",", dtype=float
         )
 
-        print(f"[DEBUG] avg_max_spike_rate pop1={avg_max_spike_rate_pop1:.2f} "
-              f"pop2={avg_max_spike_rate_pop2:.2f} ← expect ~90")
+        ext = np.loadtxt(
+            input_2, delimiter=",", dtype=float
+        )
 
-        # Divide AFTER peak detection for all other metrics
-        pop_data1 = [x / num_motor_neurons for x in pop_data1]
-        pop_data2 = [x / num_motor_neurons for x in pop_data2]
+        max_fr_flx, max_fr_ext = calculate_avg_peak(
+            flx,
+            ext,
+            y_line_phase,
+            min_dist
+        )
 
-        print(f"[DEBUG UNITS] avg_max after calculate_avg_peak: "
-              f"pop1={avg_max_spike_rate_pop1:.4f}, pop2={avg_max_spike_rate_pop2:.4f} "
-              f"← if ~0.6 the raw data is already Hz, should NOT divide by num_neurons")
+        (
+            duration_flx,
+            duration_ext,
+            on_flx,
+            off_flx,
+            on_ext,
+            off_ext,
+            freq_flx,
+            freq_ext,
+            intra_phase
+        ) = calculate_burst_duration_crossings(
+            flx,
+            ext,
+            min_peak_height=y_line_phase,
+            min_dist=min_dist
+        )
 
-        avg_duration_flx, avg_duration_ext, avg_on_cycle_flx, avg_off_cycle_flx, \
-            avg_on_cycle_ext, avg_off_cycle_ext, avg_frequency_flx, avg_frequency_ext, \
-            avg_phase = calculate_burst_duration_crossings(pop_data1, pop_data2)
+        return (
+            max_fr_flx,
+            max_fr_ext,
+            on_flx,
+            off_flx,
+            on_ext,
+            off_ext,
+            freq_flx,
+            freq_ext,
+            duration_flx,
+            duration_ext,
+            intra_phase
+        )
 
-        # Intra-phase: between pop1 and pop2 on the SAME side (e.g. MNP1 vs MNP2)
-        phase_peak, phase_variance_peak, coeff_phase_variance_peak, \
-            freq1, freq2, pop1_peaks, pop2_peaks, cv_freq1, cv_freq2 = \
-            calculate_peak_to_peak_phase(pop_data1_norm, pop_data2_norm, y_line_phase, min_dist)
+    except (OSError, ValueError) as e:
 
-        # Constrain to 0–180°
-        intra_phase = 360 - phase_peak if phase_peak > 180 else phase_peak
+        print(f"Skipping trial: {e}")
 
-    except FileNotFoundError as e:
-        print(f"File not found: {e}")
         return (np.nan,) * 11
-    except Exception as e:
-        print(f"Skipping trial due to error: {e}")
-        return (np.nan,) * 11
 
-    return (
-        avg_max_spike_rate_pop1,
-        avg_max_spike_rate_pop2,
-        avg_on_cycle_flx,
-        avg_off_cycle_flx,
-        avg_on_cycle_ext,
-        avg_off_cycle_ext,
-        freq1,
-        freq2,
-        avg_duration_flx,
-        avg_duration_ext,
-        intra_phase,          # index 10 — intra-phase (same-side pop1 vs pop2)
-    )
+
+    
+
 
 def find_csv_files(folder):
     """
@@ -104,32 +106,6 @@ def find_csv_files(folder):
 
     return file_pairs
 
-
-def calculate_burst_duration(array, value):
-    upward_count = 0
-    downward_count = 0
-    upward_indices = []  # Store indices of upward crossings
-    downward_indices = []  # Store indices of downward crossings
-
-    crossing = False
-
-    for index, item in enumerate(array):
-        if item >= value and not crossing:
-            upward_count += 1
-            upward_indices.append(index)
-            crossing = True
-        elif item < value and crossing:
-            downward_count += 1
-            downward_indices.append(index)
-            crossing = False
-    min_length = min(len(downward_indices), len(upward_indices))
-    downward_indices = downward_indices[1:min_length]
-    upward_indices = upward_indices[1:min_length]
-    burst_duration=(np.subtract(downward_indices,upward_indices))*time_resolution
-    bd_variance=np.var(burst_duration)
-    coeff_bd_variance=(np.std(burst_duration)/np.nanmean(burst_duration))
-    burst_duration=np.nanmean(burst_duration)
-    return upward_indices,downward_indices,round(burst_duration,2),round(bd_variance,2),round(coeff_bd_variance,2)
 
 
 
@@ -500,48 +476,7 @@ def calculate_avg_peak(
         mean_peak_height(spike_bins2)
     )
 
-def calculate_amplitude_cv(spike_bins1, spike_bins2, min_peak_height, min_dist):
-    # Extract peaks and their properties
-    pop1_peaks, pop1_properties = find_peaks(spike_bins1, height=min_peak_height, distance=min_dist, prominence=0.1)
-    pop2_peaks, pop2_properties = find_peaks(spike_bins2, height=min_peak_height, distance=min_dist, prominence=0.1)
 
-    # Extract peak heights
-    pop1_heights = pop1_properties['peak_heights']
-    pop2_heights = pop2_properties['peak_heights']
-
-    # Calculate the variance and coefficient of variation for amplitude
-    amp1_variance = np.var(pop1_heights)
-    amp2_variance = np.var(pop2_heights)
-    coeff_amp1_var = (np.std(pop1_heights) / np.nanmean(pop1_heights))
-    coeff_amp2_var = (np.std(pop2_heights) / np.nanmean(pop2_heights))
-
-    #print('Amplitude CV (1,2)', coeff_amp1_var, coeff_amp2_var)
-    
-    return round(coeff_amp1_var,4), round(coeff_amp2_var,4)
-
-def calculate_freq(arr):
-    period = np.nanmean(np.diff(arr)) * time_resolution
-    freq = 1000 / period
-    
-    return round(freq,2)
-
-def find_zero_overlap(arr1, arr2):
-    if len(arr1) != len(arr2):
-        raise ValueError("Arrays must have the same length")
-
-    zero_durations = []  # Store durations of zero intervals
-    duration = 0  # Initialize duration
-
-    for i in range(len(arr1)):
-        if arr1[i] == 0 and arr2[i] == 0:
-            duration += 1  # Increment the duration
-        elif duration > 0:
-            zero_durations.append(duration)  # Record the duration
-            duration = 0
-    
-    sum_zero_durations = sum(zero_durations)*time_resolution        
-    'Time suppression intervals: ',zero_durations
-    return sum_zero_durations
 
 def plot_cv_boxplots_with_points(data_array_np):
     """
@@ -558,13 +493,17 @@ def plot_cv_boxplots_with_points(data_array_np):
                           Assumed format: [subfolder, burst_duration1, burst_duration2, cv_bd1, cv_bd2, cv_amp1, cv_amp2, avg_freq_peak, phase_peak, cv_phase]
     """
     # Extract the columns for plotting
-    freq_pop1 = data_array_np[:, 8]  # avg_freq_peak (used for both freq_pop1 and freq_pop2)
-    freq_pop2 = data_array_np[:, 9]
-    burst_duration1 = data_array_np[:, 3]  # burst_duration1
-    burst_duration2 = data_array_np[:, 4]  # burst_duration2
-    pop1_heights = data_array_np[:, 5]  # CV of amplitude for pop1 (cv_amp1)
-    pop2_heights = data_array_np[:, 6]  # CV of amplitude for pop2 (cv_amp2)
-    phase_peak = data_array_np[:, 11]  # Phase peak (phase_peak)
+   
+    freq_pop1 = data_array_np[:, 7].astype(float)
+    freq_pop2 = data_array_np[:, 8].astype(float)
+
+    burst_duration1 = data_array_np[:, 9].astype(float)
+    burst_duration2 = data_array_np[:, 10].astype(float)
+
+    pop1_heights = data_array_np[:, 1].astype(float)
+    pop2_heights = data_array_np[:, 2].astype(float)
+
+    phase_peak = data_array_np[:, 11].astype(float)
 
     # Create a figure with 2x2 subplots
     fig, axs = plt.subplots(2, 2, figsize=(14, 10))  # Adjust figure size as needed
@@ -578,8 +517,11 @@ def plot_cv_boxplots_with_points(data_array_np):
         axs[0, 0].scatter(np.ones_like(data) * (i + 1), data, color=scatter_color, alpha=0.6, edgecolors='black', zorder=3)
     axs[0, 0].set_xticks(range(1, len(x_labels_1) + 1))
     axs[0, 0].set_xticklabels(x_labels_1, rotation=45, ha='right')
-    axs[0, 0].set_ylabel('Coefficient of Variation (CV)')
-    axs[0, 0].set_title('CV of Frequency')
+
+    axs[0, 0].set_ylabel('Frequency (Hz)')
+    axs[0, 0].set_title('Oscillation frequency')
+
+
 
     # Subplot 2: Burst duration (burst_duration1, burst_duration2)
     data_for_plot_2 = [burst_duration1, burst_duration2]
@@ -589,8 +531,9 @@ def plot_cv_boxplots_with_points(data_array_np):
         axs[0, 1].scatter(np.ones_like(data) * (i + 1), data, color=scatter_color, alpha=0.6, edgecolors='black', zorder=3)
     axs[0, 1].set_xticks(range(1, len(x_labels_2) + 1))
     axs[0, 1].set_xticklabels(x_labels_2, rotation=45, ha='right')
-    axs[0, 1].set_ylabel('Coefficient of Variation (CV)')
-    axs[0, 1].set_title('CV of Burst Duration')
+    
+    axs[0, 1].set_ylabel('Burst duration (ms)')
+    axs[0, 1].set_title('Burst duration')
 
     # Subplot 3: Amplitude/Pop heights (pop1_heights, pop2_heights)
     data_for_plot_3 = [pop1_heights, pop2_heights]
@@ -600,8 +543,9 @@ def plot_cv_boxplots_with_points(data_array_np):
         axs[1, 0].scatter(np.ones_like(data) * (i + 1), data, color=scatter_color, alpha=0.6, edgecolors='black', zorder=3)
     axs[1, 0].set_xticks(range(1, len(x_labels_3) + 1))
     axs[1, 0].set_xticklabels(x_labels_3, rotation=45, ha='right')
-    axs[1, 0].set_ylabel('Coefficient of Variation (CV)')
-    axs[1, 0].set_title('CV of Amplitude (Pop Heights)')
+
+    axs[1, 0].set_ylabel('Firing rate (Hz)')
+    axs[1, 0].set_title('Mean peak firing rate')
 
     # Subplot 4: Phase (phase_peak)
     data_for_plot_4 = [phase_peak]
@@ -610,8 +554,9 @@ def plot_cv_boxplots_with_points(data_array_np):
     axs[1, 1].scatter(np.ones_like(phase_peak), phase_peak, color=scatter_color, alpha=0.6, edgecolors='black', zorder=3)
     axs[1, 1].set_xticks(range(1, len(x_labels_4) + 1))
     axs[1, 1].set_xticklabels(x_labels_4, rotation=45, ha='right')
-    axs[1, 1].set_ylabel('Coefficient of Variation (CV)')
-    axs[1, 1].set_title('CV of Phase')
+
+    axs[1, 1].set_ylabel('Phase (°)')
+    axs[1, 1].set_title('Intrahemicord phase')
 
     # Adjust layout for better spacing
     plt.tight_layout()    
