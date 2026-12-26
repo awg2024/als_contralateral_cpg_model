@@ -5,8 +5,10 @@ This is the primary evaluation script utilised in the contralateral_als modellin
 parameters affects the network. This script will produce all plots utilised for panels and then also all metrics and statistical analysis 
 as well. 
 
-How to run the script!!
-> python compare_metrics_across_timepoints_lr_rgmnp.py /mnt/d/Users/ag399/Dissertation/ALS_modelling_contralateral/saved_simulations MNP P0_D1 P45_D1 P63_D1 P112_D1
+How to run the script for motor neurone population 
+> (JEEVES) python compare_metrics_across_timepoints_lr_rgmnp.py /mnt/d/Users/ag399/Dissertation/ALS_modelling_contralateral/saved_simulations MNP P0_D1 P45_D1 P63_D1 P112_D1
+> (MAC) python compare_metrics_across_timepoints_lr_rgmnp.py /Volumes/Application/V0d-paper/GITHUB/als_contralateral_cpg_model/saved_simulations MNP P0_D1
+
 
 """
 
@@ -1712,25 +1714,17 @@ def sanity_check_single_trace(file_paths, pop_type):
     plt.show()
 
 
-# ouptut dir helper functiosn 
-def get_side_output_dirs(base_dir, pop_type, side):
-    base  = os.path.join(base_dir, "MULTI-SEED-ANALYSIS", pop_type, side)
+def get_output_dirs(analysis_root, section):
+
+    base = os.path.join(analysis_root, section)
+
     plots = os.path.join(base, "plots")
     stats = os.path.join(base, "stats")
+
     os.makedirs(plots, exist_ok=True)
     os.makedirs(stats, exist_ok=True)
+
     return plots, stats
-
-
-def get_inter_phase_output_dirs(base_dir, pop_type):
-    base  = os.path.join(base_dir, "MULTI-SEED-ANALYSIS", pop_type, "INTER_PHASE")
-    plots = os.path.join(base, "plots")
-    stats = os.path.join(base, "stats")
-    os.makedirs(plots, exist_ok=True)
-    os.makedirs(stats, exist_ok=True)
-    return plots, stats
-
-
 
 
 # combined dispersion plot 
@@ -2091,8 +2085,18 @@ def plot_collective_summary(extracted_values_dict, folders, significance_results
 if __name__ == "__main__":
 
     folder_containing_data = sys.argv[1]
-    pop_type               = sys.argv[2]
-    folders                = sys.argv[3:]
+    pop_type = sys.argv[2]
+    folders = sys.argv[3:]
+
+    compare_trials = "_vs_".join(
+    str(Path(folder)).strip("/").replace("/", "__")
+    for folder in folders)
+
+    analysis_root = os.path.join(
+        folder_containing_data,
+        "ANALYSIS",
+        compare_trials,
+        pop_type)
 
     if pop_type not in POP_SCHEMAS:
         raise ValueError(f"Unknown pop_type '{pop_type}'. Options: {list(POP_SCHEMAS.keys())}")
@@ -2122,7 +2126,7 @@ if __name__ == "__main__":
 
     for side in ["LEFT", "RIGHT"]:
         extracted_values_dict[side] = {}
-        _, stats_dir = get_side_output_dirs(folder_containing_data, pop_type, side)
+        _, stats_dir = get_output_dirs(analysis_root, side)
 
         for folder in folders:
             data_array  = []
@@ -2160,7 +2164,6 @@ if __name__ == "__main__":
             extracted_values_dict[side][folder] = data_array
 
 
-
     # Compact extraction summary
     _section("STEP 1 — EXTRACTION SUMMARY (mean ± SD per condition)")
     for side in ["LEFT", "RIGHT"]:
@@ -2169,12 +2172,11 @@ if __name__ == "__main__":
             label = folder.split('/')[-1].replace('P0', 'Healthy')
             _print_summary_table(label, extracted_values_dict[side][folder])
 
-    # =========================================
+
     # STEP 1b — INTER-PHASE EXTRACTION
-    # =========================================
     _section("STEP 1b — INTER-PHASE EXTRACTION (LEFT MNP1 vs RIGHT MNP1)")
     extracted_values_inter = {}
-    inter_plots_dir, inter_stats_dir = get_inter_phase_output_dirs(folder_containing_data, pop_type)
+    inter_plots_dir, inter_stats_dir = get_output_dirs(analysis_root, "INTER_PHASE")
 
     for folder in folders:
         pairs      = find_inter_phase_file_pairs(folder_containing_data, folder, pop_type)
@@ -2353,7 +2355,7 @@ if __name__ == "__main__":
         if not analyzed_folders:
             continue
 
-        plots_dir, stats_dir = get_side_output_dirs(folder_containing_data, pop_type, side)
+        plots_dir, stats_dir = get_output_dirs(analysis_root, side)
 
         significance_results, _, kruskal_results = run_statistics(   # ← unpack 3 values now
             extracted_values_dict[side], analyzed_folders, stats_dir=stats_dir, side=side
@@ -2399,7 +2401,8 @@ if __name__ == "__main__":
         analyzed_folders = list(extracted_values_dict[side].keys())
         if not analyzed_folders:
             continue
-        plots_dir, _ = get_side_output_dirs(folder_containing_data, pop_type, side)
+
+        plots_dir, _ = get_output_dirs(analysis_root, side)
         single_metrics = [
             (0, "Avg Max Neuron Firing Rate (Flexor)",   "Rate",      150),
             (1, "Avg Max Neuron Firing Rate (Extensor)",  "Rate",      150),
@@ -2430,7 +2433,7 @@ if __name__ == "__main__":
 
     #  collective plot (figures) 
     _section("STEP 4 — COLLECTIVE FIGURES")
-    plots_dir_left, stats_dir_left = get_side_output_dirs(folder_containing_data, pop_type, "LEFT")
+    plots_dir_left, stats_dir_left = get_output_dirs(analysis_root, side)
 
     plot_collective_figure_1(
         extracted_values_dict=extracted_values_dict, folders=folders,

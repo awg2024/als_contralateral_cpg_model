@@ -1147,6 +1147,10 @@ class neural_network():
         else:
             self.rng_seed = self.args['seed']
 
+        self.args["seed"] = self.rng_seed
+        self.args["days_after_onset"] = self.days
+        self.args["freq_test"] = self.freq_test
+
         #self.rng_seed = np.random.randint(10**7) if args['seed'] == 0 else args['seed'] #set seed for NEST 	
         self.time_resolution = args['delta_clock'] 		#equivalent to "delta_clock"
         

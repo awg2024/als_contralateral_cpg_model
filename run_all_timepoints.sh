@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 
 # Run tests with predefined test names for each iteration
 # Generate random numbers in Python using [np.random.randint(10**7) for i in range(25)]
@@ -13,7 +14,7 @@
 seed_array=(506239)
 
 # individual timepoints
-#test_names=("P0_D1") # HEALTHY
+test_names=("P0_D1") # HEALTHY
 #test_names=("P45_D1") # MILD DEGENERATION
 #test_names=("P63_D1") # SEVERE DEGENERATION
 #test_names=("P112_D1") # EXTREME DEGENERATION

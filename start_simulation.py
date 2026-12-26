@@ -24,22 +24,25 @@ class nest_start():
         nest.set_verbosity('M_ERROR')
         nest.ResetKernel()
 
+        module_path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "Installer_files",
+            "aeif_cond_beta_install",
+            "nestml_aeif_cond_beta_module.so"
+        )
+
+        nest.Install(module_path)
+
+
+
 
         
 
-        # Freshly rebuilt NESTML module
-        module_dir = (
-            "/Users/angusgray/Desktop/V0d-Publication/github.nosync/"
-            "als_contralateral_cpg_model/Installer_files/"
-            "aeif_cond_beta_install"
-        )
 
-        # Use the actual directory containing the compiled library
-        os.environ["DYLD_LIBRARY_PATH"] = (
-            module_dir + ":" + os.environ.get("DYLD_LIBRARY_PATH", "")
-        )
 
-        nest.Install("nestml_aeif_cond_beta_module")
+
+        
+
 
 
         
