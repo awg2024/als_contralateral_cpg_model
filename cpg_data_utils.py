@@ -2669,11 +2669,39 @@ def cpg_utils(nn,popfunc, conn,
     # Close all figures from this call (several were left open, each holding 100k-point lines)
     plt.close('all')
 
-    if nn.args['save_results'] and nn.isf_output == 1:        
+    if nn.args['save_results'] and nn.isf_output == 1:
 
-        np.savetxt(nn.pathFigures + f'/{label}_output_mnp1.csv',mnp1_convolved_scaled,delimiter=',')
-        np.savetxt(nn.pathFigures + f'/{label}_output_mnp2.csv',mnp2_convolved_scaled,delimiter=',')    
+        np.savetxt(
+            nn.pathFigures + f'/{label}_output_mnp1.csv',
+            mnp1_convolved_scaled,
+            delimiter=','
+        )
 
+        np.savetxt(
+            nn.pathFigures + f'/{label}_output_mnp2.csv',
+            mnp2_convolved_scaled,
+            delimiter=','
+        )
+
+        np.savetxt(
+            nn.pathFigures + f'/{label}_output_rg1.csv',
+            rg1_convolved_scaled,
+            delimiter=','
+        )
+
+        np.savetxt(
+            nn.pathFigures + f'/{label}_output_rg2.csv',
+            rg2_convolved_scaled,
+            delimiter=','
+        )
+
+        np.savetxt(
+            nn.pathFigures + f'/{label}_output_v1.csv',
+            v1_convolved * v1_scale,
+            delimiter=','
+        )
+
+    
     if nn.args['save_results'] and nn.save_v0d_pops==1:
 
         if not nn.low_locomotion_v0d_left or not nn.low_locomotion_v0d_right:
@@ -2695,10 +2723,7 @@ def cpg_utils(nn,popfunc, conn,
         # Previously these were the rate-coded traces min-max normalised to 0-1.
         if nn.isf_output == 1:
             all_pops = {
-                "rg1":  rg1_convolved_scaled,
-                "rg2":  rg2_convolved_scaled,
                 "v2b":  v2b_convolved * v2b_scale,
-                "v1":   v1_convolved * v1_scale,
                 "v2a1": v2a1_convolved * v2a1_scale,
                 "v2a2": v2a2_convolved * v2a2_scale,
                 "v0c1": v0c1_convolved * v0c1_scale,

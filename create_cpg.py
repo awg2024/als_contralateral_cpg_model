@@ -1270,24 +1270,29 @@ if nn.rgs_connected == 1:
 
         # ================= SIMULATION FOR BOTH L_ AND R_ =================
 
-        init_time = 50
-        nest.Simulate(init_time)
-        num_steps = int(nn.sim_time / nn.time_resolution)
-        step_ms = nn.time_resolution * 10
-        n_loop_steps = int(num_steps / 10) - init_time   # same total sim time as before
         t_start = time.perf_counter()
 
         if FEEDBACK_ON:
-            # Feedback needs an update every step, so keep the 1 ms loop.
+
+            init_time = 50.0
+            step_ms = nn.time_resolution * 10
+            nest.Simulate(init_time)
+            n_loop_steps = int((nn.sim_time - init_time) / step_ms)
+
             for i in range(n_loop_steps):
+
                 nest.Simulate(step_ms)
                 apply_feedback()
-                print("t = " + str(nest.biological_time), end="\r")
+
+                print("t = " + str(nest.biological_time),
+                    end="\r"
+                )
+
         else:
             # Nothing happens between steps, so one Simulate call does the same work
             # without ~10,000 start/stop cycles. (NEST gives identical spikes whether
             # a run is split into chunks or not.)
-            nest.Simulate(n_loop_steps * step_ms)
+            nest.Simulate(nn.sim_time)
 
         t_stop = time.perf_counter()
         print('Simulation completed. It took ', round(t_stop - t_start, 2), ' seconds.')

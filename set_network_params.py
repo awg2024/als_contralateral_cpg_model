@@ -70,7 +70,6 @@ class neural_network():
         self.save_results = args['save_results']
 
         self.asym_side = args.get('asym_side', 'L')   # side we are degenerating 
-        self.bifurication_tag = args['bifurication_tag']
         
         stabilized = int(args['synaptically_stabilized'])
         compensation = int(args['synaptic_compensation'])

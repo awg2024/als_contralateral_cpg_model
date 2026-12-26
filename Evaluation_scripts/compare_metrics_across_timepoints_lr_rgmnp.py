@@ -46,6 +46,9 @@ from calculate_stability_metrics_all_trials import (
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 plt.rcParams['svg.fonttype'] = 'none'
 
+settling_time_ms = 1000.0
+exported_start_ms = 50.0
+
 # population schemas (different lookups for different populations we will analyse; default is MNP)
 POP_SCHEMAS = {
 
@@ -338,6 +341,29 @@ def _print_pvalue_table(side, folders, significance_results, metric_label_pairs,
 # ANALYSIS FUNCTIONS
 # =========================================
 
+def load_analysis_trace(file_path, dt_ms=0.1):
+
+    trace = np.loadtxt(
+        file_path,
+        delimiter=",",
+        dtype=float
+    )
+
+    if trace.ndim != 1:
+        raise ValueError("Population trace must be one-dimensional.")
+
+    start = max(
+        0,
+        int(np.ceil(
+            (settling_time_ms - exported_start_ms) / dt_ms
+        ))
+    )
+
+    if trace.size <= start:
+        raise ValueError("Trace ends before the analysis settling period.")
+
+    return trace[start:]
+
 
 
 
@@ -350,8 +376,8 @@ def analyze_output(
 
     try:
 
-        flx = np.loadtxt(flx_file, delimiter=",", dtype=float)
-        ext = np.loadtxt(ext_file, delimiter=",", dtype=float)
+        flx = load_analysis_trace(flx_file)
+        ext = load_analysis_trace(ext_file)
 
         if flx.ndim != 1 or ext.ndim != 1:
             raise ValueError("Population traces must be one-dimensional.")
@@ -453,10 +479,10 @@ def compute_intra_phase_per_cycle(
 
     try:
 
-        flx = np.loadtxt(flx_file, delimiter=",", dtype=float)
-        ext = np.loadtxt(ext_file, delimiter=",", dtype=float)
-
         dt_ms = schema["time_resolution"]
+
+        flx = load_analysis_trace(flx_file, dt_ms)
+        ext = load_analysis_trace(ext_file, dt_ms)
 
         cycle_phases = calculate_cycle_phases(
             flx,
@@ -671,15 +697,10 @@ def compute_inter_phase(
     min_dist
 ):
 
-    left_data = np.loadtxt(
-        left_file_1, delimiter=",", dtype=float
-    )
-
-    right_data = np.loadtxt(
-        right_file_1, delimiter=",", dtype=float
-    )
-
     dt_ms = POP_SCHEMAS[pop_type]["time_resolution"]
+
+    left_data = load_analysis_trace(left_file_1, dt_ms)
+    right_data = load_analysis_trace(right_file_1, dt_ms)
 
     phases = calculate_cycle_phases(
         left_data,

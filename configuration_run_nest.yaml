@@ -99,7 +99,8 @@ v3_connectivity_rg_ext: 0 # 1=v3 rg_ext connected. 0 = v3 rg_ext NOT connected.
 
 # Data analysis parameters ===
 calculate_balance: 0
-chop_edges_amount: 500
+chop_edges_amount: 500 # to remove artefacts for smoothing
+settling_time_ms: 1000 # a simulation window to enable the network to settle 
 convstd_rate: 200
 convstd_pca: 200
 downsampling_convolved: 0
