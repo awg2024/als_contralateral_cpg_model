@@ -313,7 +313,6 @@ if nn.rgs_connected == 1:
         conn.create_connections(L_rg1.rg_exc_bursting, L_V0D.v0d_tonic, 'custom_rg_v0d_L')
         conn.create_connections(L_V0D.v0d_tonic, R_rg1.rg_exc_bursting, 'custom_v0d_rg_inh_L') # inhibit the right flexor RG 
 
-
     if nn.low_locomotion_v3_left == 1:
 
         # Flexor-to-flexor pathway
@@ -330,7 +329,6 @@ if nn.rgs_connected == 1:
 
 
 # ================================ END OF LEFT SIDE CPG CODE ==========================================================
-
 
 
 
@@ -387,21 +385,6 @@ else:
     R_mnp1.create_mnp(pop_type='mnp_slow_syn_enabled',side="RIGHT")
     R_mnp2.create_mnp(pop_type='mnp_slow_syn_enabled',side="RIGHT")
 
-
-if nn.low_locomotion_v3_left == 1: 
-
-    print("Creating connections for LEFT V3 - Low Locomotion")
-    
-    # flx-flx
-    conn.create_connections(L_rg1.rg_exc_bursting, L_V3_Flx.v3_tonic, 'custom_rg_v3_L')        # ipsilateral connection with the mnp1 
-    conn.create_connections(L_V3_Flx.v3_tonic, R_rg1.rg_exc_bursting, 'custom_v3_rg_L')   # custom_v3_rg_L Commissural conection 
-
-    if nn.v3_connectivity_rg_ext == 1: 
-        
-        # ext-ext
-        conn.create_connections(L_rg2.rg_exc_bursting, L_V3_Ext.v3_tonic, 'custom_rg_v3_L')
-        conn.create_connections(L_V3_Ext.v3_tonic, R_rg2.rg_exc_bursting, 'custom_v3_rg_L') # custom_v3_rg_L
-        
 
 #Connect rg neurons to V2a excitatory interneuron populations
 conn.create_connections(R_rg1.rg_exc_bursting, R_exc1.exc_inter_tonic,'custom_rg_v2a_R')
@@ -519,31 +502,6 @@ if nn.rgs_connected == 1:
             conn.create_connections(R_V3_Ext.v3_tonic, L_rg2.rg_exc_bursting, 'custom_v3_rg_R')
 
 
-      
-
-    # flag for v3 activation of the population
-    if nn.low_locomotion_v3_left == 1: 
-
-        print("Creating connections for LEFT V3 (Flx/Ext) Low Locomotion")
-        
-        if nn.v3_connectivity_rg_flx == 1:  # FLEXOR FLAG 
-                
-            # connection from rg flexor to v3 flexor ipsilaterally
-            conn.create_connections(L_rg1.rg_exc_bursting, L_V3_Flx.v3_tonic, 'custom_rg_v3_R')  # ipsilateral connection with the mnp1 
-        
-            # connection from v3 flexor to left rg flexor contralaterally
-            conn.create_connections(L_V3_Flx.v3_tonic, R_rg1.rg_exc_bursting, 'custom_v3_rg_R')   # custom_v3_mnp_R Commissural conection 
-        
-        if nn.v3_connectivity_rg_ext == 1:  # EXTENSOR
-        
-            # connection from rg extensor to rg extensor ipsilaterally 
-            conn.create_connections(L_rg2.rg_exc_bursting, L_V3_Ext.v3_tonic, 'custom_rg_v3_R')
-        
-            # connection from V3 extensor to right rg extensor contrallaterally
-            conn.create_connections(L_V3_Ext.v3_tonic, R_rg2.rg_exc_bursting, 'custom_v3_rg_R')
-    
-    
-    
     # ================================ END OF RIGHT SIDE CPG DEFINITIONS ==========================================================
 
 
