@@ -27,9 +27,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from matplotlib.gridspec import GridSpec
-from scipy.stats import shapiro, kruskal, wilcoxon
 
+from scipy.stats import shapiro, kruskal, wilcoxon
 import scikit_posthocs as sp
+
+
 
 from calculate_stability_metrics_all_trials import (
     calculate_avg_peak,

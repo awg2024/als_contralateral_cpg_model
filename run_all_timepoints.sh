@@ -1,17 +1,27 @@
 #!/bin/bash
-# Run tests with predefined test names for each iteration
 
+# Run tests with predefined test names for each iteration
 # Generate random numbers in Python using [np.random.randint(10**7) for i in range(25)]
-#seed_array=(506239 923180 1027114 5713566 1487307 1027114 3918556 9881035 2173291 3141774 8785002 7145648 6780264 3918556 9881035 2173291 3141774 8785002 7145648 637999 4597512 1350144 1027114 5713566 1487307 1448907 1432307) #OLD seed array
+
+# run_all_timepoint.sh
+# This is the primary run timepoint with pre-defined randomly generated seeds. DO NOT CHANGE THESE SEED IDS!
+
+#full 25 run:
 #seed_array=(506239 923180 1027114 5713566 1487307 3918556 9881035 2173291 3141774 8785002 7145648 6780264 637999 4597512 1350144 1448907 1432307 435612 2803573 3757229 6679153 8977913 3814528 4666589 8476668) #array without repeats
+
+#initial test seed run;
 seed_array=(506239)
 
-# Define the test names array
-#test_names=("P112_D1") #run all
-#test_names=("P0_D1", "P45_D1" "P63_D1" "P112_D1")  
-#test_names=("P63_D1" "P112_D1")
-test_names=("P0_D1") # run only healthy - no spaces!!
-#test_names=("P112_D1") # run extreme disease 
+# individual timepoints
+#test_names=("P0_D1") # HEALTHY
+#test_names=("P45_D1") # MILD DEGENERATION
+#test_names=("P63_D1") # SEVERE DEGENERATION
+#test_names=("P112_D1") # EXTREME DEGENERATION
+
+# combined timepoints
+#test_names=("P63_D1" "P112_D1") # SEVERE & SEVERE DEGENERATION 
+#test_names=("P45_D1", "P63_D1" "P112_D1") # MILD, SEVERE & SEVERE DEGENERATION 
+#test_names=("P0_D1", "P45_D1" "P63_D1" "P112_D1")  # ALL DISEASE TIMEPOINTS
 
 # Run through each test using the seed_array
 for i in "${!test_names[@]}"; do
