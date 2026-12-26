@@ -40,7 +40,7 @@ class neural_network():
         self.days = int(args.get("days_after_onset", 0))
 
         self.freq_test = int(args.get("freq_test", 1))
-        self.bifurcation_test = args.get("bifurcation_test", "")
+
         
         
         source = "YAML"
@@ -75,11 +75,8 @@ class neural_network():
         stabilized = int(args['synaptically_stabilized'])
         compensation = int(args['synaptic_compensation'])
 
-        if self.bifurcation_test == 0:
-            run_tag = f"P{self.days}_D{self.freq_test}"  
-        elif self.bifurcation_test == 1:
-            run_tag = str(self.bifurication_tag)
-
+        
+        run_tag = f"P{self.days}_D{self.freq_test}"  
         self.run_tag = run_tag 
         print("RUN TAG:", self.run_tag)
 
@@ -1227,7 +1224,6 @@ class neural_network():
         self.low_locomotion_v3_left = args['low_locomotion_v3_left'] 
     
         # commissural degeneration params 
-        self.v0d_degeneration_plot = args['v0d_degeneration_plot']
         self.asymmetric_onset = args['asymmetric_onset']
         self.asym_side = args['asym_side']
 
@@ -1314,9 +1310,7 @@ class neural_network():
         self.isf_output = args['isf_output']
         self.time_window = args['smoothing_window']
         self.phase_ordered_plot = args['phase_ordered_plot']
-        self.heatmap_recruitment_plot = args['heatmap_recruitment_plot']
         self.save_v0d_pops = args['save_v0d_pops']
-        self.save_rg_v1_pops = args['save_rg_v1_pops']
         self.save_v3_pops = args['save_v3_pops']
         self.save_as_svg = args['save_as_svg']
         self.overlap_plot = args['overlap_plot']

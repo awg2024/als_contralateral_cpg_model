@@ -2079,8 +2079,6 @@ def plot_collective_summary(extracted_values_dict, folders, significance_results
             )
 
 
-
-
 # main pipeline runner 
 if __name__ == "__main__":
 
@@ -2165,7 +2163,7 @@ if __name__ == "__main__":
 
 
     # Compact extraction summary
-    _section("STEP 1 — EXTRACTION SUMMARY (mean ± SD per condition)")
+    _section("extraction summmary of simulation (mean ± SD per condition)")
     for side in ["LEFT", "RIGHT"]:
         _subsection(side)
         for folder in folders:
@@ -2174,7 +2172,7 @@ if __name__ == "__main__":
 
 
     # STEP 1b — INTER-PHASE EXTRACTION
-    _section("STEP 1b — INTER-PHASE EXTRACTION (LEFT MNP1 vs RIGHT MNP1)")
+    _section("interphase extraction of simulation (LEFT MNP1 vs RIGHT MNP1)")
     extracted_values_inter = {}
     inter_plots_dir, inter_stats_dir = get_output_dirs(analysis_root, "INTER_PHASE")
 
@@ -2269,7 +2267,7 @@ if __name__ == "__main__":
         )
 
 
-    _section("STEP 1c intra-phase extraction")
+    _section("intra-phase extraction")
     intra_phase_dict = {
         "LEFT": {},
         "RIGHT": {}}
@@ -2313,7 +2311,7 @@ if __name__ == "__main__":
     compare_trials                = "_vs_".join([f.split('/')[-1] for f in folders])
     significance_results_per_side = {}
 
-    _section("STEP 2 — STATISTICS")
+    _section("running/computing statistics for simulations")
 
     inter_phase_significance, inter_phase_H, inter_phase_p_kw = run_statistics_inter_phase(
         extracted_values_inter, folders, inter_stats_dir, pop_type
@@ -2396,7 +2394,7 @@ if __name__ == "__main__":
         summarize_metrics(extracted_values_dict, analyzed_folders, side, stats_dir)
 
     # single metric (plots)
-    _section("STEP 3 — SINGLE-METRIC PLOTS")
+    _section("plotting single-metric plots")
     for side in ["LEFT", "RIGHT"]:
         analyzed_folders = list(extracted_values_dict[side].keys())
         if not analyzed_folders:
@@ -2432,14 +2430,23 @@ if __name__ == "__main__":
     )
 
     #  collective plot (figures) 
-    _section("STEP 4 — COLLECTIVE FIGURES")
-    plots_dir_left, stats_dir_left = get_output_dirs(analysis_root, side)
+    _section("plotting collective figures")
+    _, stats_dir_left = get_output_dirs(
+    analysis_root, "LEFT"
+    )
+
+    collective_plots = os.path.join(
+        analysis_root,
+        "COLLECTIVE_FIGURES"
+    )
+
+    os.makedirs(collective_plots, exist_ok=True)
 
     plot_collective_figure_1(
         extracted_values_dict=extracted_values_dict, folders=folders,
         significance_results_per_side=significance_results_per_side,
         folder_containing_data=folder_containing_data,
-        output_dir=plots_dir_left, pop_type=pop_type, stats_dir=stats_dir_left,
+        output_dir=collective_plots, pop_type=pop_type, stats_dir=stats_dir_left,
         extracted_values_inter=extracted_values_inter,
         inter_phase_significance=inter_phase_significance,
     )
@@ -2457,7 +2464,7 @@ if __name__ == "__main__":
         significance_results_per_side=significance_results_per_side,
         extracted_values_inter=extracted_values_inter,
         inter_phase_significance=inter_phase_significance,
-        output_dir=plots_dir_left, pop_type=pop_type, stats_dir=stats_dir_left,
+        output_dir=collective_plots, pop_type=pop_type, stats_dir=stats_dir_left,
     )
 
     plot_intra_phase_hemicord(
@@ -2468,5 +2475,5 @@ if __name__ == "__main__":
         stats_dir=inter_stats_dir,
     )
 
-    _section("ALL DONE")
-    print(f"  Output root: {os.path.join(folder_containing_data, 'MULTI-SEED-ANALYSIS', pop_type)}")
+    _section("pipeline completed.")
+    print(f"  Output root: {analysis_root}")

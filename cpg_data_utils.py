@@ -2376,7 +2376,7 @@ def cpg_utils(nn,popfunc, conn,
 
 
         # PLOTTING V0D ASYMMETRIC DEGENERATION EXPERIMENTS 
-        if nn.args['v0d_degeneration_plot'] and nn.args["low_locomotion_v0d_left"] and nn.args["low_locomotion_v0d_right"] and nn.asymmetric_onset == 1: 
+        if nn.args["low_locomotion_v0d_left"] and nn.args["low_locomotion_v0d_right"] and nn.asymmetric_onset == 1: 
 
             days_after_onset = nn.days
             print(f"[INFO] Plotting V0d Asymmetric Degeneration: {days_after_onset}")
@@ -2459,7 +2459,7 @@ def cpg_utils(nn,popfunc, conn,
 
 
         # PLOTTING V0D SYMMETRIC DEGENERATION EXPERIMENTS 
-        if nn.args['v0d_degeneration_plot'] and nn.args["low_locomotion_v0d_left"] and nn.args["low_locomotion_v0d_right"] and nn.asymmetric_onset == 0:
+        if nn.args["low_locomotion_v0d_left"] and nn.args["low_locomotion_v0d_right"] and nn.asymmetric_onset == 0:
 
             days_after_onset = nn.days
             print(f"[INFO] Plotting V0d Symmetric Degeneration: {days_after_onset}")
@@ -2680,17 +2680,6 @@ def cpg_utils(nn,popfunc, conn,
             print("V0d population is not activated. Skipping V0d file saving.")
         else:
             np.savetxt(nn.pathFigures + f'/{label}_output_v0d.csv',v0d_convolved_scaled,delimiter=',')
-
-    if nn.args['save_results'] and nn.save_rg_v1_pops==1: 
-
-        # Smoothed traces scaled to Hz (same processing as the MNP CSVs).
-        # Previously these were the rate-coded traces min-max normalised to 0-1.
-        if nn.isf_output == 1:
-            np.savetxt(nn.pathFigures + f'/{label}_output_rg1.csv',rg1_convolved_scaled,delimiter=',')
-            np.savetxt(nn.pathFigures + f'/{label}_output_rg2.csv',rg2_convolved_scaled,delimiter=',')
-            np.savetxt(nn.pathFigures + f'/{label}_output_v1.csv',v1_convolved * v1_scale,delimiter=',')
-        else:
-            print("[WARN] save_rg_v1_pops needs isf_output: 1 (smoothed traces). RG/V1 CSVs not saved.")
 
     if nn.args['save_results'] and nn.save_v3_pops==1: 
 
