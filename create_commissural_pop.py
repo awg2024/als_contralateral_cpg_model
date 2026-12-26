@@ -51,6 +51,10 @@ class commissural_population:
             side_degenerating = (netparams.asymmetric_onset == 0 or side == netparams.asym_side) # Determine whether this population belongs to an affected hemicord.
         else:
             side_degenerating = True
+
+
+        if firing_behavior != "tonic": # check defintiions are ccorrect from the create cpg.py 
+            raise ValueError("Commissural populations must use tonic neuron parameters.")
         
         # create common monitors 
         spike_detector = nest.Create("spike_recorder", pop_size)
@@ -98,53 +102,35 @@ class commissural_population:
 
             noise_params = netparams.noise_params_tonic
 
+            # P112 intrinsic changes in tonic commissural neurons.
+            if netparams.days == 112 and side_degenerating:
 
-            # intrinsic V0d commissural changes (if v0d cell loss or synaptic loss); FOR TONIC 
-            if netparams.v0d_commissural_cell_loss == 1 or netparams.v0d_commissural_synaptic_loss == 1:   
-                
-                if netparams.days == 112 and side_degenerating: # only applied to a degenerating side (could be both) and for p112
+                # intrinsic changes are applied to both cellular loss and synaptic loss conditions 
+                if pop_type == "V0D" and (netparams.v0d_commissural_cell_loss == 1 or netparams.v0d_commissural_synaptic_loss == 1):
 
-                    if pop_type == "V0D":
-                      
-                        # Raise threshold (harder to recruit)
-                        neuron_params['V_th'] = nest.random.normal(
-                            netparams.V_th_mean_bursting + 2,
-                            netparams.V_th_std_bursting * 0.3)
-                        
-                        # Increase C_m (slower integration, less responsive)
-                        neuron_params['C_m'] = nest.random.normal(
-                            netparams.C_m_bursting_mean * 1.15,  # 15% heavier membrane
-                            netparams.C_m_bursting_std)
-                        
-                        # Lengthen refractory period (fires less frequently)
-                        neuron_params['t_ref'] = nest.random.normal(
-                            netparams.t_ref_mean * 1.2,
-                            netparams.t_ref_std)
-                        
-                        # Moderate adaptation (not too deep, just reliable); here we just randomly select tau_w and b scale 
-                        tau_w_scale = float(np.clip(np.random.normal(0.90, 0.03), 0.82, 0.98))
-                        b_scale     = float(np.clip(np.random.normal(1.10, 0.03), 1.00, 1.20))
-                        
-                        neuron_params['tau_w'] = 130. * tau_w_scale   # apply these scales 
-                        neuron_params['b']     = 30.  * b_scale
+                    neuron_params["V_th"] = nest.random.normal(
+                        netparams.V_th_mean_tonic + 2,
+                        netparams.V_th_std_tonic * 0.3
+                    )
 
-            # intrinsic v3 commissural changes (only for commissural V3 hyperexcitation); FOR TONIC
-            if netparams.v3_commissural_hyperexcitation == 1: 
-                
-                if netparams.days == 112 and side_degenerating: # only applied to a degenerating side (could be both) and for p112
+                    neuron_params["C_m"] = nest.random.normal(
+                        netparams.C_m_tonic_mean * 1.15,
+                        netparams.C_m_tonic_std
+                    )
 
-                    if pop_type == "V3":
-                        
-                        # Only very mild threshold reduction
-                        neuron_params['V_th'] = nest.random.normal(
-                            netparams.V_th_mean_bursting - 1,  # barely changed from baseline
-                            netparams.V_th_std_bursting * 0.3)
-                        
-                        # Keep adaptation LOW so burst is sustained when it fires
-                        tau_w_scale = float(np.clip(np.random.normal(0.35, 0.02), 0.30, 0.40))
-                        b_scale     = float(np.clip(np.random.normal(0.15, 0.02), 0.10, 0.20))
-                        neuron_params['tau_w'] = 130. * tau_w_scale
-                        neuron_params['b']     = 30.  * b_scale
+                    neuron_params["t_ref"] = nest.random.normal(
+                        netparams.t_ref_mean * 1.2,
+                        netparams.t_ref_std
+                    )
+
+                # intrinsic changes for v3 
+                elif pop_type == "V3" and (netparams.v3_commissural_hyperexcitation == 1):
+
+                    neuron_params["V_th"] = nest.random.normal(
+                        netparams.V_th_mean_tonic - 1,
+                        netparams.V_th_std_tonic * 0.3
+                    )
+
 
          # --- Set input current and neuron params ---
         if firing_behavior == "bursting":

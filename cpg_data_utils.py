@@ -42,6 +42,21 @@ import send_receive_feedback as interface_fb
 # include Frequency of signal, Flx / Ext firing rate, amplitude, burst duration 
 # Duty / On-off cycle, burst duration, cycle frequency, alternatation index - amount of overlap. 
 
+
+# helper function for isf_max conv mnp calculations 
+def calculate_rate_scale(isf_max, conv_max):
+
+    if conv_max == 0:
+        return 1.0
+
+    if not np.isfinite(isf_max) or not np.isfinite(conv_max):
+        return np.nan
+
+    return isf_max / conv_max
+
+
+
+
 def cpg_utils(nn,popfunc, conn,
               rg1, rg2, contra_rg1, contra_rg2,
               exc1, exc2, contra_exc1, contra_exc2, 
@@ -65,40 +80,42 @@ def cpg_utils(nn,popfunc, conn,
     print("[DEBUG] Loaded cpg_data_utils from:", __file__)
     print(f"CPG UTILS {label} Started.")
 
-    # Actual motor neuron population sizes; for dynamic changes across asymmetric deg 
+    # Motor neuron populations.
     n_mnp1 = len(mnp1.motor_neuron_pop)
     n_mnp2 = len(mnp2.motor_neuron_pop)
 
     n_contra_mnp1 = len(contra_mnp1.motor_neuron_pop)
     n_contra_mnp2 = len(contra_mnp2.motor_neuron_pop)
 
-    # Actual V2a population sizes (NOT IMPLEMENTED)
-    # n_v2a1 = len(exc1.exc_inter_tonic)
-    # n_v2a2 = len(exc2.exc_inter_tonic)
+    # V2a excitatory interneuron populations.
+    n_v2a1 = len(exc1.exc_inter_tonic)
+    n_v2a2 = len(exc2.exc_inter_tonic)
 
-    # n_contra_v2a1 = len(contra_exc1.exc_inter_tonic)
-    # n_contra_v2a2 = len(contra_exc2.exc_inter_tonic)
+    n_contra_v2a1 = len(contra_exc1.exc_inter_tonic)
+    n_contra_v2a2 = len(contra_exc2.exc_inter_tonic)
 
-    # Actual commissural population sizes
+    # V0d commissural populations.
     n_v0d = len(V0d.v0d_tonic)
     n_contra_v0d = len(V0d_contra.v0d_tonic)
 
+    # V3 commissural populations.
     n_v3_flx = len(V3_F.v3_tonic)
     n_v3_ext = len(V3_E.v3_tonic)
 
     n_contra_v3_flx = len(V3_F_contra.v3_tonic)
     n_contra_v3_ext = len(V3_E_contra.v3_tonic)
 
-    # Other interneuron populations sizes (NOT IMPLEMENTED)
-    # n_v0c1 = len(V0c_1.v0c_tonic)
-    # n_v0c2 = len(V0c_2.v0c_tonic)
+    # V0c interneuron populations.
+    n_v0c1 = len(V0c_1.v0c_tonic)
+    n_v0c2 = len(V0c_2.v0c_tonic)
 
-    # n_v1a1 = len(V1a_1.interneuron_pop)
-    # n_v1a2 = len(V1a_2.interneuron_pop)
+    # V1a interneuron populations.
+    n_v1a1 = len(V1a_1.interneuron_pop)
+    n_v1a2 = len(V1a_2.interneuron_pop)
 
-    # n_rc1 = len(rc_1.interneuron_pop)
-    # n_rc2 = len(rc_2.interneuron_pop)
-
+    # Renshaw cell populations.
+    n_rc1 = len(rc_1.interneuron_pop)
+    n_rc2 = len(rc_2.interneuron_pop)
 
 
 
@@ -323,12 +340,19 @@ def cpg_utils(nn,popfunc, conn,
         spike_bins_rg2 = (spike_bins_rg2-np.min(spike_bins_rg2))/(np.max(spike_bins_rg2)-np.min(spike_bins_rg2))
         spike_bins_rgs = spike_bins_rg1+spike_bins_rg2
 
-        spike_bins_exc_inter_tonic1 = popfunc.rate_code_spikes(nn.v2a_tonic_pop_size,spiketimes_exc_inter_tonic1)
+        spike_bins_exc_inter_tonic1 = popfunc.rate_code_spikes(
+            n_v2a1, spiketimes_exc_inter_tonic1
+        )
+
         spike_bins_exc_inter1 = spike_bins_exc_inter_tonic1
         spike_bins_exc_inter1_true = spike_bins_exc_inter1
         
         spike_bins_exc_inter1 = (spike_bins_exc_inter1-np.min(spike_bins_exc_inter1))/(np.max(spike_bins_exc_inter1)-np.min(spike_bins_exc_inter1))
-        spike_bins_exc_inter_tonic2 = popfunc.rate_code_spikes(nn.v2a_tonic_pop_size,spiketimes_exc_inter_tonic2)
+        
+        spike_bins_exc_inter_tonic2 = popfunc.rate_code_spikes(
+            n_v2a2, spiketimes_exc_inter_tonic2
+        )
+        
         spike_bins_exc_inter2 = spike_bins_exc_inter_tonic2
         spike_bins_exc_inter2_true = spike_bins_exc_inter2
 
@@ -344,26 +368,58 @@ def cpg_utils(nn,popfunc, conn,
 
         spike_bins_exc_inter2 = (spike_bins_exc_inter2-np.min(spike_bins_exc_inter2))/(np.max(spike_bins_exc_inter2)-np.min(spike_bins_exc_inter2))
 
-        spike_bins_V0c_1 = popfunc.rate_code_spikes(nn.v0c_pop_size,spiketimes_V0c_1)
+        
+        spike_bins_V0c_1 = popfunc.rate_code_spikes(
+            n_v0c1, spiketimes_V0c_1
+        )
+
         spike_bins_V0c_1_true = spike_bins_V0c_1
         spike_bins_V0c_1 = (spike_bins_V0c_1-np.min(spike_bins_V0c_1))/(np.max(spike_bins_V0c_1)-np.min(spike_bins_V0c_1))
-        spike_bins_V0c_2 = popfunc.rate_code_spikes(nn.v0c_pop_size,spiketimes_V0c_2)
+        
+        spike_bins_V0c_2 = popfunc.rate_code_spikes(
+            n_v0c2, spiketimes_V0c_2
+        )
+        
         spike_bins_V0c_2_true = spike_bins_V0c_2  
         spike_bins_V0c_2 = (spike_bins_V0c_2-np.min(spike_bins_V0c_2))/(np.max(spike_bins_V0c_2)-np.min(spike_bins_V0c_2))
-        spike_bins_V1a_1 = popfunc.rate_code_spikes(nn.v1a_pop_size,spiketimes_V1a_1)
+        
+        spike_bins_V1a_1 = popfunc.rate_code_spikes(
+            n_v1a1, spiketimes_V1a_1
+        )
+        
         spike_bins_V1a_1_true = spike_bins_V1a_1
         spike_bins_V1a_1 = (spike_bins_V1a_1-np.min(spike_bins_V1a_1))/(np.max(spike_bins_V1a_1)-np.min(spike_bins_V1a_1))
-        spike_bins_V1a_2 = popfunc.rate_code_spikes(nn.v1a_pop_size,spiketimes_V1a_2)
+        
+        spike_bins_V1a_2 = popfunc.rate_code_spikes(
+            n_v1a2, spiketimes_V1a_2
+        )
+
+        
         spike_bins_V1a_2_true = spike_bins_V1a_2
         spike_bins_V1a_2 = (spike_bins_V1a_2-np.min(spike_bins_V1a_2))/(np.max(spike_bins_V1a_2)-np.min(spike_bins_V1a_2))
-        spike_bins_rc_1 = popfunc.rate_code_spikes(nn.rc_pop_size,spiketimes_rc_1)
+        
+        
+        spike_bins_rc_1 = popfunc.rate_code_spikes(
+            n_rc1, spiketimes_rc_1
+        )
+
+        
         spike_bins_rc_1_true = spike_bins_rc_1
         spike_bins_rc_1 = (spike_bins_rc_1-np.min(spike_bins_rc_1))/(np.max(spike_bins_rc_1)-np.min(spike_bins_rc_1))
-        spike_bins_rc_2 = popfunc.rate_code_spikes(nn.rc_pop_size,spiketimes_rc_2)
+        
+        spike_bins_rc_2 = popfunc.rate_code_spikes(
+            n_rc2, spiketimes_rc_2
+        )
+                
+        
         spike_bins_rc_2_true = spike_bins_rc_2
         spike_bins_rc_2 = (spike_bins_rc_2-np.min(spike_bins_rc_2))/(np.max(spike_bins_rc_2)-np.min(spike_bins_rc_2))
         
-        spike_bins_mnp1 = popfunc.rate_code_spikes(nn.num_motor_neurons,spiketimes_mnp1)
+       
+        spike_bins_mnp1 = popfunc.rate_code_spikes(
+            n_mnp1, spiketimes_mnp1
+        )
+        
         spike_bins_mnp1_true = spike_bins_mnp1
 
         print('Max spike count MNP FLX: ',max(spike_bins_mnp1_true))
@@ -372,7 +428,12 @@ def cpg_utils(nn,popfunc, conn,
 
 
         spike_bins_mnp1 = (spike_bins_mnp1-np.min(spike_bins_mnp1))/(np.max(spike_bins_mnp1)-np.min(spike_bins_mnp1))
-        spike_bins_mnp2 = popfunc.rate_code_spikes(nn.num_motor_neurons,spiketimes_mnp2)
+        
+       
+        spike_bins_mnp2 = popfunc.rate_code_spikes(
+            n_mnp2, spiketimes_mnp2
+        )
+        
         spike_bins_mnp2_true = spike_bins_mnp2
 
         print('Max spike count MNP EXT: ',max(spike_bins_mnp2_true))
@@ -527,19 +588,35 @@ def cpg_utils(nn,popfunc, conn,
         print(f"RG1 Inh (bursting): {np.nanmean([np.nanmean(f) for f in rginh1_bursting_freq]):.2f} Hz")
         print(f"RG2 Inh (bursting): {np.nanmean([np.nanmean(f) for f in rginh2_bursting_freq]):.2f} Hz")
 
-        v2a1_freq, v2a1_times = popfunc.calculate_interspike_frequency(nn.v2a_tonic_pop_size,spiketimes_exc_inter_tonic1)
-        v2a2_freq, v2a2_times =popfunc.calculate_interspike_frequency(nn.v2a_tonic_pop_size,spiketimes_exc_inter_tonic2)
+        v2a1_freq, v2a1_times = popfunc.calculate_interspike_frequency(
+            n_v2a1, spiketimes_exc_inter_tonic1
+        )
 
+        v2a2_freq, v2a2_times = popfunc.calculate_interspike_frequency(
+            n_v2a2, spiketimes_exc_inter_tonic2
+        )
+        
         print(f"V2a (Ipsilateral Flexor-Connected): {np.nanmean([np.nanmean(f) for f in v2a1_freq]):.2f} Hz")
 
         # --- CONTRALATERAL V2a frequencies ---
-        contra_v2a1_freq, contra_v2a1_times = popfunc.calculate_interspike_frequency(nn.v2a_tonic_pop_size, spiketimes_contra_exc_inter_tonic1)
-        contra_v2a2_freq, contra_v2a2_times = popfunc.calculate_interspike_frequency(nn.v2a_tonic_pop_size, spiketimes_contra_exc_inter_tonic2)
+        contra_v2a1_freq, contra_v2a1_times = popfunc.calculate_interspike_frequency(
+            n_contra_v2a1, spiketimes_contra_exc_inter_tonic1
+        )
+
+        contra_v2a2_freq, contra_v2a2_times = popfunc.calculate_interspike_frequency(
+            n_contra_v2a2, spiketimes_contra_exc_inter_tonic2
+        )
 
         print(f"V2a (Contralateral Flexor-Connected): {np.nanmean([np.nanmean(f) for f in contra_v2a1_freq]):.2f} Hz")
         
-        v0c1_freq, v0c1_times = popfunc.calculate_interspike_frequency(nn.v0c_pop_size,spiketimes_V0c_1) # v0c1 - connecting to the flx
-        v0c2_freq, v0c2_times = popfunc.calculate_interspike_frequency(nn.v0c_pop_size,spiketimes_V0c_2) # v0c2 - connecting to the ext. 
+        v0c1_freq, v0c1_times = popfunc.calculate_interspike_frequency(
+            n_v0c1, spiketimes_V0c_1
+        )
+
+        v0c2_freq, v0c2_times = popfunc.calculate_interspike_frequency(
+            n_v0c2, spiketimes_V0c_2
+        )
+
 
         # print(f"V0c1 flex freq: {v0c1_freq} and spike times: {v0c1_times}")
         # time.sleep(5)
@@ -572,11 +649,21 @@ def cpg_utils(nn,popfunc, conn,
         print(f"V3 (FLEXOR) (Contralateral): {np.nanmean([np.nanmean(f) for f in v3_F_contra_freq]):.2f} Hz")
         print(f"V3 (EXTENSOR) (Contralateral): {np.nanmean([np.nanmean(f) for f in v3_E_contra_freq]):.2f} Hz")
         
-        v1a1_freq, v1a1_times = popfunc.calculate_interspike_frequency(nn.v1a_pop_size,spiketimes_V1a_1)
-        v1a2_freq, v1a2_times = popfunc.calculate_interspike_frequency(nn.v1a_pop_size,spiketimes_V1a_2)
-        
-        rc1_freq, rc1_times = popfunc.calculate_interspike_frequency(nn.rc_pop_size,spiketimes_rc_1)
-        rc2_freq, rc2_times = popfunc.calculate_interspike_frequency(nn.rc_pop_size,spiketimes_rc_2)
+        v1a1_freq, v1a1_times = popfunc.calculate_interspike_frequency(
+            n_v1a1, spiketimes_V1a_1
+        )
+
+        v1a2_freq, v1a2_times = popfunc.calculate_interspike_frequency(
+            n_v1a2, spiketimes_V1a_2
+        )
+
+        rc1_freq, rc1_times = popfunc.calculate_interspike_frequency(
+            n_rc1, spiketimes_rc_1
+        )
+
+        rc2_freq, rc2_times = popfunc.calculate_interspike_frequency(
+            n_rc2, spiketimes_rc_2
+        )
         
         if nn.rgs_connected:
             v2b_freq, v2b_times =popfunc.calculate_interspike_frequency(n_v2b,spiketimes_inh_inter_tonic1) # issue here as well 
@@ -600,10 +687,12 @@ def cpg_utils(nn,popfunc, conn,
         print(f"Motor Neuron Pool (Ipsilateral) (Extensor): {np.nanmean([np.nanmean(f) for f in mnp2_freq]):.2f} Hz")
 
         mnp1_contra_freq, mnp1_contra_times = popfunc.calculate_interspike_frequency(
-            nn.num_motor_neurons, spiketimes_contra_mnp1)
-        
+            n_contra_mnp1, spiketimes_contra_mnp1
+        )
+
         mnp2_contra_freq, mnp2_contra_times = popfunc.calculate_interspike_frequency(
-            nn.num_motor_neurons, spiketimes_contra_mnp2)
+            n_contra_mnp2, spiketimes_contra_mnp2
+        )
         
         print(f"Motor Neuron Pool (Contralateral) (Flexor): {np.nanmean([np.nanmean(f) for f in mnp1_contra_freq]):.2f} Hz")
         print(f"Motor Neuron Pool (Contralateral) (Extensor): {np.nanmean([np.nanmean(f) for f in mnp2_contra_freq]):.2f} Hz")
@@ -642,39 +731,69 @@ def cpg_utils(nn,popfunc, conn,
         rg2_convolved = rg2_convolved.mean(axis=0)
 
         #Convolve spike data - V2a excitatory interneuron populations
-        v2a1_convolved, _, _  = popfunc.convolve_spiking_activity(nn.v2a_tonic_pop_size,spiketimes_exc_inter_tonic1)
-        v2a2_convolved, _, _  = popfunc.convolve_spiking_activity(nn.v2a_tonic_pop_size,spiketimes_exc_inter_tonic2)
+        v2a1_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_v2a1, spiketimes_exc_inter_tonic1
+        )
+
+        v2a2_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_v2a2, spiketimes_exc_inter_tonic2
+        )
 
         # --- CONTRALATERAL V2a convolved ---
-        v2a_contra1_convolved, _, _ = popfunc.convolve_spiking_activity(nn.v2a_tonic_pop_size, spiketimes_contra_exc_inter_tonic1)
-        v2a_contra2_convolved, _, _  = popfunc.convolve_spiking_activity(nn.v2a_tonic_pop_size, spiketimes_contra_exc_inter_tonic2)
+        v2a_contra1_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_contra_v2a1, spiketimes_contra_exc_inter_tonic1
+        )
 
-        # Average contra V2a if needed (match ipsi structure)
-        v2a_contra_convolved = np.vstack([v2a_contra1_convolved, v2a_contra2_convolved]).mean(axis=0)
-
-        # can be used when importing in contralateral populations 
-        #if nn.contralateral_projections_v0c_right and nn.contralateral_projections_v0c_left:
-
+        v2a_contra2_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_contra_v2a2, spiketimes_contra_exc_inter_tonic2
+        )
+                
+     
         # both ipsilateral flexor and extensor populations here. 
-        v0c1_convolved, _, _  = popfunc.convolve_spiking_activity(nn.v0c_pop_size,spiketimes_V0c_1)
-        v0c2_convolved, _, _  = popfunc.convolve_spiking_activity(nn.v0c_pop_size,spiketimes_V0c_2)
+        v0c1_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_v0c1, spiketimes_V0c_1
+        )
 
+        v0c2_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_v0c2, spiketimes_V0c_2
+        )
          
-        v1a1_convolved, _, _ = popfunc.convolve_spiking_activity(nn.v1a_pop_size,spiketimes_V1a_1)
-        v1a2_convolved, _, _ = popfunc.convolve_spiking_activity(nn.v1a_pop_size,spiketimes_V1a_2)
-        
-        rc1_convolved, _, _ = popfunc.convolve_spiking_activity(nn.rc_pop_size,spiketimes_rc_1)
-        rc2_convolved, _, _ = popfunc.convolve_spiking_activity(nn.rc_pop_size,spiketimes_rc_2)
+        v1a1_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_v1a1, spiketimes_V1a_1
+        )
+
+        v1a2_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_v1a2, spiketimes_V1a_2
+        )
+
+        rc1_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_rc1, spiketimes_rc_1
+        )
+
+        rc2_convolved, _, _ = popfunc.convolve_spiking_activity(
+            n_rc2, spiketimes_rc_2
+        )
 
         #Convolve spike data - v2a 
 
         if nn.low_locomotion_v3_left and nn.low_locomotion_v3_right:
 
-            v3_F_convolved, _, v3_F_neuron_convolved = popfunc.convolve_spiking_activity(nn.v3_pop_size,spiketimes_V3_F)   # population-averaged signal (T, )
-            v3_F_contra_convolved, _, v3_F_contra_neuron_convolved = popfunc.convolve_spiking_activity(nn.v3_pop_size, spiketimes_V3_F_contra)
+            v3_F_convolved, _, _ = popfunc.convolve_spiking_activity(
+                n_v3_flx, spiketimes_V3_F
+            )
 
-            v3_E_convolved, _, v3_E_neuron_convolved = popfunc.convolve_spiking_activity(nn.v3_pop_size,spiketimes_V3_E)   # population-averaged signal (T, )
-            v3_E_contra_convolved, _, v3_E_contra_neuron_convolved = popfunc.convolve_spiking_activity(nn.v3_pop_size, spiketimes_V3_E_contra)
+            v3_F_contra_convolved, _, _ = popfunc.convolve_spiking_activity(
+                n_contra_v3_flx, spiketimes_V3_F_contra
+            )
+
+            v3_E_convolved, _, _ = popfunc.convolve_spiking_activity(
+                n_v3_ext, spiketimes_V3_E
+            )
+
+            v3_E_contra_convolved, _, _ = popfunc.convolve_spiking_activity(
+                n_contra_v3_ext, spiketimes_V3_E_contra
+            )
+
 
         if nn.low_locomotion_v0d_left and nn.low_locomotion_v0d_right: 
         
@@ -699,8 +818,16 @@ def cpg_utils(nn,popfunc, conn,
         rginh1_bursting_freq_contra, _ = popfunc.calculate_interspike_frequency(nn.flx_inh_bursting_count, spiketimes_contra_rg_inh_burst1)
         rginh2_bursting_freq_contra, _ = popfunc.calculate_interspike_frequency(nn.ext_inh_bursting_count, spiketimes_contra_rg_inh_burst2)
 
-        rginh1_tonic_freq_contra, _ = popfunc.calculate_interspike_frequency(nn.flx_inh_tonic_count,spiketimes_inh_tonic1)
-        rginh2_tonic_freq_contra, _ = popfunc.calculate_interspike_frequency(nn.ext_inh_tonic_count,spiketimes_inh_tonic2)
+       
+        rginh1_tonic_freq_contra, _ = popfunc.calculate_interspike_frequency(
+            nn.flx_inh_tonic_count,
+            spiketimes_contra_rg_inh_tonic1
+        )
+
+        rginh2_tonic_freq_contra, _ = popfunc.calculate_interspike_frequency(
+            nn.ext_inh_tonic_count,
+            spiketimes_contra_rg_inh_tonic2
+        )
 
 
         # Excitatory bursting
@@ -763,8 +890,10 @@ def cpg_utils(nn,popfunc, conn,
         rg2_isf_max = np.nanmax(np.array([np.nanmean(neuron_freq) for neuron_freq in rgexc2_bursting_freq]))
         rg1_conv_max = np.nanmax(rg1_convolved)
         rg2_conv_max = np.nanmax(rg2_convolved)
-        rg1_scale = rg1_isf_max / rg1_conv_max
-        rg2_scale = rg2_isf_max / rg2_conv_max
+
+        rg1_scale = calculate_rate_scale(rg1_isf_max, rg1_conv_max)
+        rg2_scale = calculate_rate_scale(rg2_isf_max, rg2_conv_max)
+                
         
         print('Max firing rate of a Flx RG (ISF):',round(rg1_isf_max,2),'Ext RG:',round(rg2_isf_max,2))
         print('Max firing rate of a Flx RG (Convolved):',round(rg1_conv_max,2),'Ext RG:',round(rg2_conv_max,2))
@@ -780,10 +909,12 @@ def cpg_utils(nn,popfunc, conn,
         v1_conv_max = np.nanmax(v1_convolved)
         v1_contra_conv_max = np.nanmax(v1_contra_convolved)
                 
-        v2b_scale = v2b_isf_max / v2b_conv_max
+        v2b_scale = calculate_rate_scale(v2b_isf_max, v2b_conv_max)
      
-        v1_scale = v1_isf_max / v1_conv_max
-        v1_scale_contra = v1_contra_isf_max / v1_contra_conv_max 
+        v1_scale = calculate_rate_scale(v1_isf_max, v1_conv_max)
+        v1_scale_contra = calculate_rate_scale(
+            v1_contra_isf_max, v1_contra_conv_max
+        )
 
         print('Max Firing rate of V1 (Ipsilateral) (ISF):', round(v1_isf_max,2), ' Max Firing rate of V1 (Contralateral) (ISF)', round(v1_contra_isf_max,2))
         
@@ -791,8 +922,9 @@ def cpg_utils(nn,popfunc, conn,
         v2a2_isf_max = np.nanmax(np.array([np.nanmean(neuron_freq) for neuron_freq in v2a2_freq]))
         v2a1_conv_max = np.nanmax(v2a1_convolved)
         v2a2_conv_max = np.nanmax(v2a2_convolved)
-        v2a1_scale = v2a1_isf_max / v2a1_conv_max
-        v2a2_scale = v2a2_isf_max / v2a2_conv_max
+        v2a1_scale = calculate_rate_scale(v2a1_isf_max, v2a1_conv_max)
+        v2a2_scale = calculate_rate_scale(v2a2_isf_max, v2a2_conv_max)
+
 
         # --- CONTRALATERAL V2a scaling ---
         contra_v2a1_isf_max = np.nanmax([np.nanmean(f) for f in contra_v2a1_freq])
@@ -801,22 +933,21 @@ def cpg_utils(nn,popfunc, conn,
         contra_v2a1_conv_max = np.nanmax(v2a_contra1_convolved)
         contra_v2a2_conv_max = np.nanmax(v2a_contra2_convolved)
 
-        contra_v2a1_scale = contra_v2a1_isf_max / contra_v2a1_conv_max
-        contra_v2a2_scale = contra_v2a2_isf_max / contra_v2a2_conv_max
+        contra_v2a1_scale = calculate_rate_scale(
+            contra_v2a1_isf_max, contra_v2a1_conv_max
+        )
 
-        # For averaged contra V2a signal
-        contra_v2a_scale = np.nanmax([contra_v2a1_scale, contra_v2a2_scale])
-
-        # can be used for contralateral. 
-        #if nn.contralateral_projections_v0c_left and nn.contralateral_projections_v0c_right: 
+        contra_v2a2_scale = calculate_rate_scale(
+            contra_v2a2_isf_max, contra_v2a2_conv_max
+        )
 
         # ipsilateral population here. 
         v0c1_isf_max = np.nanmax(np.array([np.nanmean(neuron_freq) for neuron_freq in v0c1_freq]))
         v0c2_isf_max = np.nanmax(np.array([np.nanmean(neuron_freq) for neuron_freq in v0c2_freq]))
         v0c1_conv_max = np.nanmax(v0c1_convolved)
         v0c2_conv_max = np.nanmax(v0c2_convolved)
-        v0c1_scale = v0c1_isf_max / v0c1_conv_max
-        v0c2_scale = v0c2_isf_max / v0c2_conv_max
+        v0c1_scale = calculate_rate_scale(v0c1_isf_max, v0c1_conv_max)
+        v0c2_scale = calculate_rate_scale(v0c2_isf_max, v0c2_conv_max)
 
         if nn.low_locomotion_v3_left and nn.low_locomotion_v3_right:
 
@@ -827,8 +958,18 @@ def cpg_utils(nn,popfunc, conn,
 
             print('Max Firing rate of V3 FLEXOR (Ipsilateral) (ISF):', round(v3_F_isf_max,2), ' Max Firing rate of V3 FLEXOR (Contralateral) (ISF)', round(v3_F_contra_isf_max,2))
 
-            v3_F_contra_scale = v3_F_contra_isf_max / np.nanmax(v3_F_contra_convolved)
-            v3_F_scale = v3_F_isf_max / v3_F_conv_max
+            
+            v3_F_scale = calculate_rate_scale(
+                v3_F_isf_max,
+                v3_F_conv_max
+            )
+
+            v3_F_contra_scale = calculate_rate_scale(
+                v3_F_contra_isf_max,
+                np.nanmax(v3_F_contra_convolved)
+            )
+
+
 
             v3_F_convolved_scaled = v3_F_scale * v3_F_convolved
             v3_F_contra_convolved_scaled = v3_F_contra_scale * v3_F_contra_convolved
@@ -840,8 +981,15 @@ def cpg_utils(nn,popfunc, conn,
 
             print('Max Firing rate of V3 EXTENSOR (Ipsilateral) (ISF):', round(v3_E_isf_max,2), ' Max Firing rate of V3 EXTENSOR (Contralateral) (ISF)', round(v3_E_contra_isf_max,2))
 
-            v3_E_contra_scale = v3_E_contra_isf_max / np.nanmax(v3_E_contra_convolved)
-            v3_E_scale = v3_E_isf_max / v3_E_conv_max
+            v3_E_scale = calculate_rate_scale(
+                v3_E_isf_max,
+                v3_E_conv_max
+            )
+
+            v3_E_contra_scale = calculate_rate_scale(
+                v3_E_contra_isf_max,
+                np.nanmax(v3_E_contra_convolved)
+            )
 
             v3_E_convolved_scaled = v3_E_scale * v3_E_convolved
             v3_E_contra_convolved_scaled = v3_E_contra_scale * v3_E_contra_convolved
@@ -856,8 +1004,17 @@ def cpg_utils(nn,popfunc, conn,
 
             print('Max Firing rate of V0D (Ipsilateral) (ISF):', round(v0d_isf_max,2), ' Max Firing rate of V0D (Contralateral) (ISF)', round(v0d_contra_isf_max,2))
             
-            v0d_scale = v0d_isf_max / V0d_conv_max
-            v0d_contra_scale = v0d_contra_isf_max / V0d_contra_conv_max
+            v0d_scale = calculate_rate_scale(
+                v0d_isf_max,
+                V0d_conv_max
+            )
+
+            v0d_contra_scale = calculate_rate_scale(
+                v0d_contra_isf_max,
+                V0d_contra_conv_max
+            )
+
+
             
             v0d_convolved_scaled = v0d_scale * v0d_convolved
             v0d_contra_convolved_scaled = v0d_contra_scale * v0d_contra_convolved
@@ -901,54 +1058,90 @@ def cpg_utils(nn,popfunc, conn,
         v1a2_isf_max = np.nanmax(np.array([np.nanmean(neuron_freq) for neuron_freq in v1a2_freq]))
         v1a1_conv_max = np.nanmax(v1a1_convolved)
         v1a2_conv_max = np.nanmax(v1a2_convolved)
-        v1a1_scale = v1a1_isf_max / v1a1_conv_max
-        v1a2_scale = v1a2_isf_max / v1a2_conv_max
+      
+        v1a1_scale = calculate_rate_scale(v1a1_isf_max, v1a1_conv_max)
+        v1a2_scale = calculate_rate_scale(v1a2_isf_max, v1a2_conv_max)
         
         rc1_isf_max = np.nanmax(np.array([np.nanmean(neuron_freq) for neuron_freq in rc1_freq]))
         rc2_isf_max = np.nanmax(np.array([np.nanmean(neuron_freq) for neuron_freq in rc2_freq]))
         rc1_conv_max = np.nanmax(rc1_convolved)
         rc2_conv_max = np.nanmax(rc2_convolved)
-        rc1_scale = rc1_isf_max / rc1_conv_max
-        rc2_scale = rc2_isf_max / rc2_conv_max
+        
+        rc1_scale = calculate_rate_scale(rc1_isf_max, rc1_conv_max)
+        rc2_scale = calculate_rate_scale(rc2_isf_max, rc2_conv_max)
         
         mnp1_isf_max = np.nanmax(np.array([np.nanmean(neuron_freq) for neuron_freq in mnp1_freq]))
         mnp2_isf_max = np.nanmax(np.array([np.nanmean(neuron_freq) for neuron_freq in mnp2_freq]))
         mnp1_conv_max = np.nanmax(mnp1_convolved)
         mnp2_conv_max = np.nanmax(mnp2_convolved)
-        mnp1_scale = mnp1_isf_max / mnp1_conv_max
-        mnp2_scale = mnp2_isf_max / mnp2_conv_max
+        
+        
+        mnp1_scale = calculate_rate_scale(
+            mnp1_isf_max,
+            mnp1_conv_max
+        )
+
+        mnp2_scale = calculate_rate_scale(
+            mnp2_isf_max,
+            mnp2_conv_max
+        )
 
         print('Max firing rate of a MNP FLX (ISF):',round(mnp1_isf_max,2),'MNP EXT:',round(mnp2_isf_max,2))
         print('Max firing rate of a MNP FLX (Convolved):',round(mnp1_conv_max,2),'MNP EXT:',round(mnp2_conv_max,2))
        
-        # Contralateral RG ISF (use excitatory bursting subpopulation, symmetric to ipsi)
-        contra_rg1_freq, contra_rg1_times = popfunc.calculate_interspike_frequency(
-            nn.flx_exc_bursting_count, spiketimes_contra_rg_exc_burst1
-        )
-
-        contra_rg2_freq, contra_rg2_times = popfunc.calculate_interspike_frequency(
-            nn.ext_exc_bursting_count, spiketimes_contra_rg_exc_burst2
-        )
-
-        contra_mnp1_freq, contra_mnp1_times = popfunc.calculate_interspike_frequency(
-            n_contra_mnp1, spiketimes_contra_mnp1)
-
-        contra_mnp2_freq, contra_mnp2_times = popfunc.calculate_interspike_frequency(
-            n_contra_mnp2, spiketimes_contra_mnp2)
-
+        # Reuse previously calculated contralateral ISFs.
         contra_rg1_conv_max = np.nanmax(contra_rg1_convolved)
         contra_rg2_conv_max = np.nanmax(contra_rg2_convolved)
 
-        contra_rg1_isf_max = np.nanmax([np.nanmean(f) for f in contra_rg1_freq])
-        contra_rg2_isf_max = np.nanmax([np.nanmean(f) for f in contra_rg2_freq])
-        contra_mnp1_isf_max = np.nanmax([np.nanmean(f) for f in contra_mnp1_freq])
-        contra_mnp2_isf_max = np.nanmax([np.nanmean(f) for f in contra_mnp2_freq])
+        contra_rg1_isf_max = np.nanmax([
+            np.nanmean(f)
+            for f in rgexc1_bursting_freq_contra
+        ])
 
-        contra_rg1_scale = contra_rg1_isf_max / np.nanmax(contra_rg1_convolved)
-        contra_rg2_scale = contra_rg2_isf_max / np.nanmax(contra_rg2_convolved)
-        contra_mnp1_scale = contra_mnp1_isf_max / np.nanmax(contra_mnp1_convolved)
-        contra_mnp2_scale = contra_mnp2_isf_max / np.nanmax(contra_mnp2_convolved)
+        contra_rg2_isf_max = np.nanmax([
+            np.nanmean(f)
+            for f in rgexc2_bursting_freq_contra
+        ])
 
+        contra_mnp1_isf_max = np.nanmax([
+            np.nanmean(f)
+            for f in mnp1_contra_freq
+        ])
+
+        contra_mnp2_isf_max = np.nanmax([
+            np.nanmean(f)
+            for f in mnp2_contra_freq
+        ])
+
+        contra_rg1_scale = calculate_rate_scale(
+            contra_rg1_isf_max,
+            contra_rg1_conv_max
+        )
+
+        contra_rg2_scale = calculate_rate_scale(
+            contra_rg2_isf_max,
+            contra_rg2_conv_max
+        )
+
+        contra_mnp1_scale = calculate_rate_scale(
+            contra_mnp1_isf_max,
+            np.nanmax(contra_mnp1_convolved)
+        )
+
+        contra_mnp2_scale = calculate_rate_scale(
+            contra_mnp2_isf_max,
+            np.nanmax(contra_mnp2_convolved)
+        )
+
+        # utilise the calculate rate scale helper function
+        contra_mnp1_scale = calculate_rate_scale(
+            contra_mnp1_isf_max,
+            np.nanmax(contra_mnp1_convolved))
+
+        contra_mnp2_scale = calculate_rate_scale(
+            contra_mnp2_isf_max,
+            np.nanmax(contra_mnp2_convolved))
+        
         contra_rg1_scale = contra_rg1_isf_max / contra_rg1_conv_max
         contra_rg2_scale = contra_rg2_isf_max / contra_rg2_conv_max
         

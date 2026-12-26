@@ -32,13 +32,12 @@ from scipy.stats import shapiro, kruskal, wilcoxon
 import scikit_posthocs as sp
 
 
-
 from calculate_stability_metrics_all_trials import (
     calculate_avg_peak,
     calculate_burst_duration_crossings,
     calculate_cycle_phases,
+    calculate_oscillation_frequency,
 )
-
 
 
 # Suppress all warnings
@@ -199,8 +198,10 @@ def run_statistics_wilcoxon_flx_ext(extracted_values_dict, folders, stats_dir, s
         label = folder.split('/')[-1].replace('P0', 'Healthy')
         results[folder] = {}
         data = np.array(extracted_values_dict.get(folder, []), dtype=float)
+
+
         if data.size == 0:
-            continue
+            data = np.empty((0, len(METRIC_COLUMN_LABELS)))
 
         for flx_idx, ext_idx, metric_name in metric_pairs:
             flx_vals = data[:, flx_idx]
@@ -210,21 +211,19 @@ def run_statistics_wilcoxon_flx_ext(extracted_values_dict, folders, stats_dir, s
             flx_clean = flx_vals[mask]
             ext_clean = ext_vals[mask]
 
-            if len(flx_clean) < 3:
-                p = np.nan
-            else:
-                try:
-                    _, p = wilcoxon(flx_clean, ext_clean)
-                except Exception:
-                    p = np.nan
+            n, p = paired_wilcoxon(
+            pd.Series(flx_clean),
+            pd.Series(ext_clean))
+
 
             results[folder][metric_name] = p
-            rows.append([label, metric_name, f"{p:.4e}" if not np.isnan(p) else "NaN"])
+           
+            rows.append([label, metric_name, n, p])
 
     # Save to CSV
     try:
         csv_path = os.path.join(stats_dir, f"wilcoxon_flx_ext_{side}_{compare_trials}.csv")
-        pd.DataFrame(rows, columns=["Condition", "Metric", "p_value"]).to_csv(csv_path, index=False)
+        pd.DataFrame(rows, columns=["Condition","Metric","Paired_n","p_value"]).to_csv(csv_path, index=False)
     except Exception:
         pass
 
@@ -258,22 +257,22 @@ def _print_summary_table(label, data_array):
         (8,  "Burst Dur Flx (ms)"),
         (9,  "Burst Dur Ext (ms)"),
     ]
-    print(f"    {label}  (n={n})")
-    print(f"      {'Metric':<24}  {'Mean':>8}  {'SD':>8}")
+    print(f"    {label}  ({n} trials total)")
+    print(f"      {'Metric':<24}  {'n':>4}  {'Mean':>8}  {'SD':>8}")
     for idx, name in cols_to_show:
         col = arr[:, idx]
         col = col[~np.isnan(col)]
         if len(col) == 0:
-            print(f"      {name:<24}  {'NaN':>8}  {'NaN':>8}")
+            print(f"      {name:<24}  {0:>4}  {'NaN':>8}  {'NaN':>8}")
         else:
-            print(f"      {name:<24}  {np.mean(col):>8.3f}  {np.std(col):>8.3f}")
+            print(f"      {name:<24}  {len(col):>4}  {np.mean(col):>8.3f} {np.std(col):>8.3f}")
 
 def _print_pvalue_table(side, folders, significance_results, metric_label_pairs,
                         kruskal_results=None, wilcoxon_flx_ext=None):
     folder_labels = [f.split('/')[-1].replace('P0', 'Healthy') for f in folders]
     sig_map = {'0.001': '***', '0.01': '**', '0.05': '*'}
 
-    # ── Kruskal-Wallis summary ───────────────────────────────────────────
+    # Kruskal-Wallis summary 
     if kruskal_results:
         _subsection(f"KRUSKAL-WALLIS  ▸  {side}")
         print(f"    {'Metric':<34}  {'H':>10}  {'p-value':>12}  {'Sig':>5}")
@@ -289,7 +288,7 @@ def _print_pvalue_table(side, folders, significance_results, metric_label_pairs,
             H_str = f"{H:.3f}"  if not np.isnan(H) else "NaN"
             print(f"    {display_name:<34}  {H_str:>10}  {p_str:>12}  {stars:>5}")
 
-    # ── Dunn post-hoc pairwise ───────────────────────────────────────────
+    # Dunn post-hoc pairwise 
     _subsection(f"DUNN POST-HOC (Bonferroni)  ▸  {side}")
     print(f"    {'Metric':<28}  {'Comparison':<36}  {'p-value':>12}  {'Sig':>5}")
     print(f"    {'-'*28}  {'-'*36}  {'-'*12}  {'-'*5}")
@@ -310,7 +309,7 @@ def _print_pvalue_table(side, folders, significance_results, metric_label_pairs,
                 p_str = f"{p:.4e}" if not np.isnan(p) else "NaN"
                 print(f"    {display_name:<28}  {comp:<36}  {p_str:>12}  {stars:>5}")
 
-    # ── Wilcoxon Flx vs Ext per timepoint ───────────────────────────────
+    # Wilcoxon Flx vs Ext per timepoint 
     if wilcoxon_flx_ext:
         _subsection(f"WILCOXON SIGNED-RANK (Flx vs Ext per timepoint)  ▸  {side}")
         print(f"    {'Condition':<20}  {'Metric':<28}  {'p-value':>12}  {'Sig':>5}")
@@ -358,8 +357,41 @@ def analyze_output(
         if len(flx) != len(ext):
             raise ValueError("Flexor and extensor traces have different lengths.")
 
+
         if not np.isfinite(flx).all() or not np.isfinite(ext).all():
-            raise ValueError("Population traces contain non-finite values.")
+
+            max_fr_flx, max_fr_ext = calculate_avg_peak(
+                flx,
+                ext,
+                peak_threshold,
+                min_dist
+            )
+
+            frequency_flx = calculate_oscillation_frequency(
+                flx,
+                peak_threshold,
+                min_dist
+            )
+
+            frequency_ext = calculate_oscillation_frequency(
+                ext,
+                peak_threshold,
+                min_dist
+            )
+
+            return (
+                max_fr_flx,
+                max_fr_ext,
+                np.nan,
+                np.nan,
+                np.nan,
+                np.nan,
+                frequency_flx,
+                frequency_ext,
+                np.nan,
+                np.nan,
+                np.nan
+            )
 
         # Mean peak firing rates
         max_fr_flx, max_fr_ext = calculate_avg_peak(
@@ -769,109 +801,95 @@ def find_inter_phase_file_pairs(
 
 
 
+def seed_id(trial_id):
+
+    return Path(trial_id).parts[0].split("_")[0]
+
+
+def filter_metric(values):
+
+    values = np.asarray(values, dtype=float)
+
+    valid = np.isfinite(values)
+    included = valid.copy()
+
+    if valid.any():
+
+        finite = values[valid]
+
+        included[valid] = (
+            np.abs(finite - finite.mean())
+            <= 3 * finite.std()
+        )
+
+    return (
+        np.where(included, values, np.nan),
+        valid,
+        included
+    )
 
 
 def remove_outliers(trial_type, data_array, stats_dir):
-    """
-    3-SD outlier removal on cols 0-9. Returns full 11-column numeric array.
-    """
 
-    
-    if len(data_array) == 0:
-        return []
-
-    data_array = np.array(data_array)
-    if data_array.ndim != 2 or data_array.shape[0] == 0:
-        return np.array([])
-
-    trial_ids = data_array[:, -1].copy()
-    all_numeric_data = data_array[:, :-1].astype(float)
-
-    numeric_data = data_array[:, :-1].astype(float)
-    valid_rows = np.isfinite(numeric_data[:, :10]).all(axis=1)
-    numeric_data = numeric_data[valid_rows]
-
-    if numeric_data.shape[0] == 0:
-        print(f"  [WARNING] No valid rows remain for {trial_type} after NaN removal.")
-        return np.array([])
-
-    mean    = np.nanmean(numeric_data[:, :10], axis=0)
-    std_dev = np.nanstd(numeric_data[:, :10],  axis=0)
-    mask    = np.all(np.abs(numeric_data[:, :10] - mean) <= 3 * std_dev, axis=1)
-
-    viable_trials = np.count_nonzero(mask)
-    filtered_data = numeric_data[mask]
-    n_removed     = numeric_data.shape[0] - filtered_data.shape[0]
-
-    n_original = len(data_array)
-    n_invalid = n_original - len(numeric_data)
-
-    percentile_outliers = (
-        100.0 * n_removed / len(numeric_data)
+    df = pd.DataFrame(
+        data_array,
+        columns=METRIC_COLUMN_LABELS + ["Trial"]
     )
 
-    print(
-        f"[QC] {trial_type}: "
-        f"original={n_original}, "
-        f"invalid={n_invalid}, "
-        f"outliers={n_removed}, "
-        f"retained={viable_trials}"
-    )
+    seeds = df["Trial"].map(seed_id)
 
-    if n_removed > 0:
-        print(f"  [OUTLIER REMOVAL] {trial_type}: removed {n_removed} row(s) → {viable_trials} remain")
+    if seeds.duplicated().any():
+        raise ValueError(
+            f"Duplicate simulation seeds: {trial_type}"
+        )
 
-    is_normal        = all(
-        len(numeric_data[:, i]) >= 3 and shapiro(numeric_data[:, i])[1] > 0.05
-        for i in range(10)
-    )
-    normality_status = 'Normal' if is_normal else 'Not Normal'
-    row_means        = np.round(np.nanmean(filtered_data, axis=0), 2)
-    row_stds         = np.round(np.nanstd(filtered_data,  axis=0), 2)
-    new_row          = [trial_type, viable_trials, percentile_outliers,
-                        row_means.tolist(), row_stds.tolist(), normality_status]
+    raw = df[METRIC_COLUMN_LABELS].astype(float)
+    filtered = raw.copy()
 
-    csv_path     = os.path.join(stats_dir, "metrics_stats_across_timepoints.csv")
-    updated_rows = []
-    found        = False
-    try:
-        with open(csv_path, mode='r', newline='') as file:
-            reader = csv.reader(file)
-            for row in reader:
-                if row and row[0] == trial_type:
-                    updated_rows.append(new_row)
-                    found = True
-                else:
-                    updated_rows.append(row)
-    except FileNotFoundError:
-        pass
-    if not found:
-        updated_rows.append(new_row)
-    with open(csv_path, mode='w', newline='') as file:
-        writer = csv.writer(file)
-        writer.writerows(updated_rows)
+    audit = df[["Trial"]].copy()
+    audit["Seed"] = seeds
 
+    rows = []
 
-    retained = np.zeros(len(trial_ids), dtype=bool)
-    retained[valid_rows] = mask
+    for metric in METRIC_COLUMN_LABELS[:10]:
 
-    audit_table = pd.DataFrame(
-        all_numeric_data,
-        columns=METRIC_COLUMN_LABELS
-    )
+        clean, valid, included = filter_metric(raw[metric])
 
-    audit_table.insert(0, "Trial", trial_ids)
+        filtered[metric] = clean
 
-    audit_table["Valid"] = valid_rows
-    audit_table["Included"] = retained
+        audit[metric] = raw[metric]
 
-    audit_table["Exclusion_reason"] = np.where(
-        ~valid_rows,
-        "Invalid metric",
-        np.where(retained, "", "3-SD outlier")
-    )
+        audit[f"{metric} Included"] = included
 
-    audit_table.to_csv(
+        audit[f"{metric} Exclusion_reason"] = np.where(
+            ~valid,
+            "Undefined",
+            np.where(included, "", "3-SD outlier")
+        )
+
+        finite = raw[metric].to_numpy()[valid]
+        retained = clean[included]
+
+        normality = (
+            shapiro(finite).pvalue
+            if len(finite) >= 3 and np.ptp(finite) > 0
+            else np.nan
+        )
+
+        rows.append([
+            trial_type,
+            metric,
+            len(raw),
+            int(valid.sum()),
+            int((valid & ~included).sum()),
+            int(included.sum()),
+            retained.mean() if len(retained) else np.nan,
+            retained.std() if len(retained) else np.nan,
+            normality
+        ])
+
+    # Save individual trial inclusion information.
+    audit.to_csv(
         os.path.join(
             stats_dir,
             f"{trial_type}_trial_metrics.csv"
@@ -879,132 +897,304 @@ def remove_outliers(trial_type, data_array, stats_dir):
         index=False
     )
 
-    return filtered_data
+    # Save metric-specific summary statistics.
+    header = [
+        "Condition",
+        "Metric",
+        "Total_n",
+        "Valid_n",
+        "Outliers_n",
+        "Included_n",
+        "Mean",
+        "SD",
+        "Shapiro_p"
+    ]
+
+    path = os.path.join(
+        stats_dir,
+        "metrics_stats_across_timepoints.csv"
+    )
+
+    previous = []
+
+    if os.path.isfile(path):
+
+        with open(path, newline="") as file:
+
+            reader = csv.reader(file)
+
+            if next(reader, None) == header:
+
+                previous = [
+                    row for row in reader
+                    if row and row[0] != trial_type
+                ]
+
+    with open(path, "w", newline="") as file:
+
+        writer = csv.writer(file)
+
+        writer.writerow(header)
+        writer.writerows(previous + rows)
+
+    filtered.index = pd.Index(
+        seeds,
+        name="Seed"
+    )
+
+    print(
+        f"[QC] {trial_type}: {len(filtered)} trials; "
+        f"included n per metric: "
+        f"{filtered[METRIC_COLUMN_LABELS[:10]].count().to_dict()}"
+    )
+
+    return filtered
+
+
+# statistics
 
 
 
-# =========================================
-# STATISTICS
-# =========================================
+def kruskal_dunn(groups, labels):
 
-def run_statistics(extracted_values_dict, folders, stats_dir, side):
-    all_results                = {}
+    eligible = [
+        i for i, group in enumerate(groups)
+        if len(group) >= 3
+    ]
+
+    result = pd.DataFrame(
+        np.nan,
+        index=labels,
+        columns=labels
+    )
+
+    if len(eligible) < 2:
+        return np.nan, np.nan, result
+
+    clean = [groups[i] for i in eligible]
+
+    if np.ptp(np.concatenate(clean)) == 0:
+
+        result.iloc[eligible, eligible] = 1.0
+
+        return 0.0, 1.0, result
+
+    H, p = kruskal(*clean)
+
+    dunn = sp.posthoc_dunn(
+        clean,
+        p_adjust="bonferroni"
+    )
+
+    result.iloc[eligible, eligible] = dunn.to_numpy()
+
+    return H, p, result
+
+
+def paired_wilcoxon(first, second):
+
+    pairs = pd.concat(
+        [first, second],
+        axis=1
+    ).dropna()
+
+    if len(pairs) < 3:
+        return len(pairs), np.nan
+
+    differences = pairs.iloc[:, 0] - pairs.iloc[:, 1]
+
+    if (differences == 0).all():
+        return len(pairs), 1.0
+
+    return len(pairs), float(
+        wilcoxon(differences).pvalue
+    )
+
+
+
+def run_statistics(
+    extracted_values_dict,
+    folders,
+    stats_dir,
+    side
+):
+
+    all_results = {}
     healthy_comparison_results = []
-    kruskal_results            = {}   # ← NEW: store H and p per metric
-
-    groups = [
-        np.array([row for row in extracted_values_dict[folder]], dtype=float)
-        for folder in folders
-    ]
-
-    invalid_groups = [
-        folder
-        for folder, group in zip(folders, groups)
-        if len(group) < 3
-    ]
-
-    if invalid_groups:
-        raise ValueError(
-            f"Insufficient valid motor output trials: {invalid_groups}"
-        )
+    kruskal_results = {}
 
     folder_labels = [
-        folder.split('/')[-1].replace('_', ' ').replace("P0", "Healthy")
-        for folder in folders
+        f.split("/")[-1]
+        .replace("_", " ")
+        .replace("P0", "Healthy")
+        for f in folders
     ]
 
-    if len(groups) == 2 and compare_to_healthy == 1:
-        for i in range(10):
-            try:
-                stat, p_val = wilcoxon(groups[0][:, i], groups[1][:, i])
-            except Exception:
-                p_val = np.nan
-            healthy_comparison_results.append(p_val)
+    counts = []
 
-    elif len(groups) > 2:
-        for i in range(10):
-            data_for_dunn = [group[:, i] for group in groups]
+    for metric in METRIC_COLUMN_LABELS[:10]:
 
-            # kruskal wallis 
-            try:
-                H, p_kw = kruskal(*data_for_dunn)
-            except Exception:
-                H, p_kw = np.nan, np.nan
-            kruskal_results[METRIC_COLUMN_LABELS[i]] = {"H": H, "p": p_kw}
-        
+        series = [
+            extracted_values_dict[f][metric]
+            for f in folders
+        ]
 
-            dunn_results  = sp.posthoc_dunn(data_for_dunn, p_adjust='bonferroni')
-            dunn_results  = dunn_results.map(lambda x: f"{x:.2e}")
-            dunn_results.index   = folder_labels
-            dunn_results.columns = folder_labels
-            all_results[METRIC_COLUMN_LABELS[i]] = dunn_results
+        groups = [
+            col.dropna().to_numpy()
+            for col in series
+        ]
 
-        csv_path = os.path.join(stats_dir, f"statistical_comparison_{side}_{compare_trials}.csv")
-        with open(csv_path, mode='w', newline='') as file:
-            writer = csv.writer(file)
-            # Write KW results at top of CSV 
+        counts.append(
+            [metric] + [len(group) for group in groups]
+        )
+
+        # Two-condition comparison.
+        if len(groups) == 2 and compare_to_healthy == 1:
+
+            n, p = paired_wilcoxon(*series)
+
+            healthy_comparison_results.append(
+                [metric, n, p]
+            )
+
+            matrix = pd.DataFrame(
+                np.nan,
+                index=folder_labels,
+                columns=folder_labels
+            )
+
+            matrix.iloc[0, 1] = p
+            matrix.iloc[1, 0] = p
+
+            all_results[metric] = matrix
+
+        # Multiple-condition comparison.
+        elif len(groups) > 2:
+
+            H, p, matrix = kruskal_dunn(
+                groups,
+                folder_labels
+            )
+
+            kruskal_results[metric] = {
+                "H": H,
+                "p": p
+            }
+
+            all_results[metric] = matrix
+
+    path = os.path.join(
+        stats_dir,
+        f"statistical_comparison_{side}_{compare_trials}.csv"
+    )
+
+    with open(path, "w", newline="") as file:
+
+        writer = csv.writer(file)
+
+        # Sample sizes for each metric.
+        writer.writerow(["Metric"] + folder_labels)
+        writer.writerows(counts)
+        writer.writerow([])
+
+        if healthy_comparison_results:
+
+            writer.writerow([
+                "Metric",
+                "Paired n",
+                "Wilcoxon p-value"
+            ])
+
+            writer.writerows(
+                healthy_comparison_results
+            )
+
+        else:
+
             writer.writerow(["Kruskal-Wallis results"])
-            writer.writerow(["Metric", "H-statistic", "p-value"])
-            for metric_name, kw in kruskal_results.items():
-                writer.writerow([metric_name, f"{kw['H']:.4f}", f"{kw['p']:.4e}"])
-            writer.writerow([])
-        
-            for test_name, df in all_results.items():
-                writer.writerow([f"Dunn's test results for {test_name}"])
-                writer.writerow([''] + list(df.columns))
-                for index, row in df.iterrows():
-                    writer.writerow([index] + row.tolist())
+
+            writer.writerow([
+                "Metric",
+                "H-statistic",
+                "p-value"
+            ])
+
+            for metric, test in kruskal_results.items():
+
+                writer.writerow([
+                    metric,
+                    test["H"],
+                    test["p"]
+                ])
+
+            for metric, matrix in all_results.items():
+
                 writer.writerow([])
 
-    return all_results, healthy_comparison_results, kruskal_results   # ← return kruskal too
+                writer.writerow([
+                    f"Dunn's test results for {metric}"
+                ])
 
+                writer.writerow(
+                    [""] + list(matrix.columns)
+                )
 
+                for label, row in matrix.iterrows():
+
+                    writer.writerow(
+                        [label] + row.tolist()
+                    )
+
+    return (
+        all_results,
+        [row[2] for row in healthy_comparison_results],
+        kruskal_results
+    )
 
 
 def run_statistics_inter_phase(extracted_values_inter, folders, stats_dir, pop_type):
-    groups = [
-        np.array(extracted_values_inter.get(folder, []), dtype=float)
-        for folder in folders
+
+    series = [
+        extracted_values_inter[f]
+        for f in folders
     ]
 
     groups = [
-    group[np.isfinite(group)]
-    for group in groups
+        col.dropna().to_numpy()
+        for col in series
     ]
-
-    invalid_groups = [
-        folder
-        for folder, group in zip(folders, groups)
-        if len(group) < 3
-    ]
-
-    if invalid_groups:
-        raise ValueError(
-            f"Insufficient valid inter-phase trials: {invalid_groups}"
-        )
 
     folder_labels = [
-        f.split('/')[-1].replace('_', ' ').replace("P0", "Healthy")
+        f.split("/")[-1]
+        .replace("_", " ")
+        .replace("P0", "Healthy")
         for f in folders
     ]
 
     result = None
-    kw_H   = np.nan
-    kw_p   = np.nan
+    kw_H = np.nan
+    kw_p = np.nan
+    paired_n = None
 
     if len(groups) == 2 and compare_to_healthy == 1:
-        _, p   = wilcoxon(groups[0], groups[1])
-        result = p
+
+        paired_n, result = paired_wilcoxon(*series)
+
     elif len(groups) > 2:
-        kw_H, kw_p = kruskal(*groups)
-        dunn        = sp.posthoc_dunn(groups, p_adjust='bonferroni')
-        dunn.index   = folder_labels[:len(groups)]
-        dunn.columns = folder_labels[:len(groups)]
-        result       = dunn
+
+        kw_H, kw_p, result = kruskal_dunn(
+            groups,
+            folder_labels
+        )
 
     csv_path = os.path.join(stats_dir, f"statistical_comparison_inter_phase_{pop_type}.csv")
     with open(csv_path, "w", newline="") as f:
         writer = csv.writer(f)
+        writer.writerow(["Condition", "Included n"])
+
+        writer.writerows(zip(folder_labels, map(len, groups)))  
+        writer.writerow([])
+
         writer.writerow(["Kruskal-Wallis (Inter-Phase)"])
         writer.writerow(["H-statistic", "p-value"])
         writer.writerow([
@@ -1018,6 +1208,7 @@ def run_statistics_inter_phase(extracted_values_inter, folders, stats_dir, pop_t
             for idx, row in result.iterrows():
                 writer.writerow([idx] + row.map(lambda x: f"{x:.2e}").tolist())
         elif result is not None:
+            writer.writerow(["Wilcoxon paired n", paired_n])
             writer.writerow(["Wilcoxon p-value", f"{result:.2e}"])
 
     return result, kw_H, kw_p
@@ -1031,7 +1222,7 @@ def annotate_significance(ax, cv_data_flx, cv_data_ext, xtick_positions, metric_
                           metric_ymax, folders):
     if metric_indices is None or len(metric_indices) < 2:
         return
-    if significance_results is None or len(folders) <= 2:
+    if significance_results is None or len(folders) < 2:
         return
     try:
         metric_flx = METRIC_COLUMN_LABELS[metric_indices[0]]
@@ -1063,7 +1254,8 @@ def annotate_significance(ax, cv_data_flx, cv_data_ext, xtick_positions, metric_
 
         sig_flx = next((s for t, s in significance_levels.items() if p_flx <= float(t)),
                        f"{p_flx:.3f}")
-        if sig_flx:
+        
+        if np.isfinite(p_flx):
             x1, x2 = xtick_positions[i * 2], xtick_positions[j * 2]
             ax.plot([x1, x1, x2, x2],
                     [global_y_max, global_y_max + 0.025, global_y_max + 0.025, global_y_max],
@@ -1074,7 +1266,8 @@ def annotate_significance(ax, cv_data_flx, cv_data_ext, xtick_positions, metric_
 
         sig_ext = next((s for t, s in significance_levels.items() if p_ext <= float(t)),
                        f"{p_ext:.3f}")
-        if sig_ext:
+
+        if np.isfinite(p_ext):
             x1, x2 = xtick_positions[i * 2 + 1], xtick_positions[j * 2 + 1]
             ax.plot([x1, x1, x2, x2],
                     [global_y_max, global_y_max + 0.025, global_y_max + 0.025, global_y_max],
@@ -1101,7 +1294,7 @@ def annotate_inter_phase_significance(ax, cv_data, xtick_positions,
             continue
         sig = next((s for t, s in significance_levels.items() if p_value <= float(t)),
                    f"{p_value:.3f}")
-        if sig:
+        if np.isfinite(p_value):
             x1, x2 = xtick_positions[i], xtick_positions[j]
             ax.vlines(x1, y_max - (y_max * .05), y_max, color='black', linewidth=2)
             ax.vlines(x2, y_max - (y_max * .05), y_max, color='black', linewidth=2)
@@ -1201,11 +1394,11 @@ def plot_metric(ax, title, ylabel, metric_ymax, metric_indices, folders, extract
 
     for folder in folders:
         raw_flx = [
-            t[metric_indices[0]] for t in extracted_values_dict[folder]
+            t[metric_indices[0]] for t in extracted_values_dict[folder].to_numpy()
             if not np.isnan(t[metric_indices[0]])
         ]
         raw_ext = [
-            t[metric_indices[1]] for t in extracted_values_dict[folder]
+            t[metric_indices[1]] for t in extracted_values_dict[folder].to_numpy()
             if not np.isnan(t[metric_indices[1]])
         ]
 
@@ -1346,24 +1539,53 @@ def plot_inter_phase_metric(ax, title, ylabel, metric_ymax, folders,
             pairs_to_compare, metric_ymax,
         )
     
-def summarize_metrics(extracted_values_dict, folders, side, stats_dir):
+def summarize_metrics(
+    extracted_values_dict,
+    folders,
+    side,
+    stats_dir
+):
+
     summary_rows = []
+
     for folder in folders:
-        data  = np.array(extracted_values_dict[side][folder], dtype=float)
-        label = folder.split("/")[-1].replace("_", " ").replace("P0", "Healthy")
-        if data.size > 0:
-            means = np.nanmean(data, axis=0)
-            stds  = np.nanstd(data,  axis=0)
-            row   = [label] + [f"{means[i]:.3f} ± {stds[i]:.3f}" for i in range(len(METRIC_COLUMN_LABELS))]
-            summary_rows.append(row)
 
-    csv_path = os.path.join(stats_dir, f"summary_stats_{side}.csv")
-    with open(csv_path, "w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["Condition"] + METRIC_COLUMN_LABELS)
-        writer.writerows(summary_rows)
-    print(f"  Saved summary stats → {csv_path}")
+        label = (
+            folder.split("/")[-1]
+            .replace("_", " ")
+            .replace("P0", "Healthy")
+        )
 
+        data = extracted_values_dict[side][folder]
+
+        for metric in METRIC_COLUMN_LABELS[:10]:
+
+            values = data[metric].dropna()
+
+            summary_rows.append([
+                label,
+                metric,
+                len(values),
+                values.mean(),
+                values.std(ddof=0)
+            ])
+
+    pd.DataFrame(
+        summary_rows,
+        columns=[
+            "Condition",
+            "Metric",
+            "n",
+            "Mean",
+            "SD"
+        ]
+    ).to_csv(
+        os.path.join(
+            stats_dir,
+            f"summary_stats_{side}.csv"
+        ),
+        index=False
+    )
 
 def save_figure(fig, output_path, svg=False):
 
@@ -1395,10 +1617,9 @@ def plot_single_metric(folders, extracted_values_dict, side, metric_index, metri
     fig, ax    = plt.subplots(figsize=(10, 6))
     data, labels = [], []
     for folder in folders:
-        values = [row[metric_index] for row in extracted_values_dict[folder]
+        values = [row[metric_index] for row in extracted_values_dict[folder].to_numpy()
                   if not np.isnan(row[metric_index])]
-        if not values:
-            continue
+        
         data.append(values)
         labels.append(folder.split("/")[-1].replace("_", " ").replace("P0", "Healthy"))
 
@@ -1446,8 +1667,9 @@ def plot_single_inter_phase(folders, extracted_values_inter, output_dir, pop_typ
     for folder in folders:
         label  = folder.split("/")[-1].replace("P0", "Healthy")
         values = extracted_values_inter.get(folder, [])
-        for i, v in enumerate(values, start=1):
-            rows.append([label, i, v])
+        for seed, v in values.dropna().items():
+            rows.append([label, seed, v])
+       
     csv_path = os.path.join(stats_dir, f"inter_phase_values_{pop_type}.csv")
     with open(csv_path, "w", newline="") as f:
         writer = csv.writer(f)
@@ -1956,26 +2178,68 @@ if __name__ == "__main__":
 
     for folder in folders:
         pairs      = find_inter_phase_file_pairs(folder_containing_data, folder, pop_type)
-        inter_vals = []
+        inter_vals = {}
+
         for left_f, right_f, trial_name in pairs:
-            ip = compute_inter_phase(
-                left_f, right_f, pop_type,
-                y_line_phase=analysis_config["burst_threshold"],
-                min_dist=analysis_config["min_peak_distance"],
+
+            try:
+
+                ip = compute_inter_phase(
+                    left_f,
+                    right_f,
+                    pop_type,
+                    y_line_phase=analysis_config[
+                        "burst_threshold"
+                    ],
+                    min_dist=analysis_config[
+                        "min_peak_distance"
+                    ]
+                )
+
+            except (OSError, ValueError) as e:
+
+                print(
+                    f"[INTER-PHASE ERROR] "
+                    f"{trial_name}: {e}"
+                )
+
+                ip = np.nan
+
+            inter_vals[seed_id(trial_name)] = ip
+
+        series = pd.Series(
+            inter_vals,
+            dtype=float
+        )
+
+        clean, valid, included = filter_metric(series)
+
+        extracted_values_inter[folder] = pd.Series(
+            clean,
+            index=series.index,
+            dtype=float
+        )
+
+        pd.DataFrame({
+            "Raw_phase": series,
+            "Included": included,
+            "Exclusion_reason": np.where(
+                ~valid,
+                "Undefined",
+                np.where(
+                    included,
+                    "",
+                    "3-SD outlier"
+                )
             )
-            inter_vals.append(ip)
-
-        arr = np.array(inter_vals, dtype=float)
-        arr = arr[~np.isnan(arr)]
-        if len(arr) > 1:
-            mean, sd = np.nanmean(arr), np.nanstd(arr)
-            mask     = np.abs(arr - mean) <= 3 * sd
-            n_rm     = np.sum(~mask)
-            if n_rm > 0:
-                print(f"  [OUTLIER REMOVAL inter-phase] {folder}: removed {n_rm} value(s)")
-            arr = arr[mask]
-        extracted_values_inter[folder] = arr.tolist()
-
+        }).to_csv(
+            os.path.join(
+                inter_stats_dir,
+                f"{Path(folder).name}_inter_phase_audit.csv"
+            ),
+            index_label="Seed"
+        )
+        
     # Interhemicord phase summary
     print(
         f"\n{'Condition':<20} {'n':>4} "
